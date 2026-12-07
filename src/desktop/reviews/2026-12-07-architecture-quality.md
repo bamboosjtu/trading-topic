@@ -1,34 +1,35 @@
 # 2026-12-07 架构、代码质量与文档质量评审
 
-> **代码基线**：`main` @ `2877c36`（修复前）；修复提交见下方对照表。
+> **代码基线**：`main` @ `0de67a1`（本轮修复后）
 > **评审日期**：2026-12-07
 > **范围**：`src/desktop` 全部生产代码（22,374 行 / 77 文件）、文档与质量门禁。
 > **方法**：通读源码与文档 + 本地执行门禁 + 针对门禁本身的取证；联网 smoke 未执行。
 
-## 1. 修复前结论
+## 1. 本轮结果
 
-| 维度 | 评分 | 主要问题 |
-| --- | --- | --- |
-| 架构设计 | 6.5 / 10 | 域隔离门禁在 Windows 空转（P0）；`AppService` 1,582 行混合六类职责；IPC 契约四份副本、字节串通道、handler 零参数校验；实盘行情补齐逻辑两份实现 |
-| 代码质量 | 7 / 10 | 汇总与明细两套聚合；108 处不可追溯的 `P1-x/P2-x` 标签；7 个文件混用 CRLF；无 lint/格式化配置；无 CI |
-| 文档质量 | 6 / 10 | `ARCHITECTURE.md` 把已实现的停复牌写成"未接入"、ETF 主备源写反；`review.md` 数字过期且与数据源文档矛盾；缺发布手册、ADR 与第三方许可 |
+本轮评审提出的 **36 项问题（1 P0 / 9 P1 / 26 P2）已全部关闭**，按"只保留仍存在"
+的归档要求，已关闭项不再逐一列出；逐条修复对应关系见提交 `5cda198..0de67a1`
+（门禁、IPC 契约、用例服务拆分、领域单次遍历、存储与渲染修复、文档与 CI）。
 
-## 2. 逐项修复与提交对照
+修复主线：
 
-| 问题 | 修复提交 | 结果 |
-| --- | --- | --- |
-| P0 域隔离门禁空转 | `fix(gates)` | 改用 `fileURLToPath`、断言扫描文件数 > 0、补脚本单测；日历门禁不再静默丢弃损坏文件 |
-| IPC 四层样板 / 零参数校验 / 无错误码 | `refactor(ipc)` | `shared/ipcChannels.ts` 单一通道注册表；`shared/ipcValidation.ts` 入口校验；`shared/apiError.ts` 信封 + 渲染侧 `ApiError(code)` |
-| `AppService` 上帝对象 / 行情补齐双实现 | `refactor(services)` | 拆为 catalog/backtest/live/ledger/dividend/evidence 六个服务，`appService` 仅组合；新增 `livePriceSync` 单一实现 |
-| 汇总与明细两套聚合 / 占位默认值 | `refactor(domain)` | `simulateBacktest` 单次遍历产出 `detailRows`；返回类型排除证据字段，由服务层注入 |
-| 评审轮次标签 / EOL 混用 | `chore(comments)` | 删除 108 处标签；新增 `.gitattributes` 并统一 LF |
-| 同步写盘 / 日志无上限 / 调整口径 / 启动崩溃无落盘 | `fix(storage)` | 导出改异步写；日志保留 5,000 条；实盘行情拒收前复权快照；`crash.log` + 未捕获异常处理 |
-| 自动保存竞态 / 防抖 / 查询键 / 日历校验 / 白屏 | `fix(renderer)` | 串行保存队列 + 卸载冲刷；关键字 300ms 防抖；`queryKeys` 统一；日期选择器使用官方休市日；`RouteErrorBoundary` |
-| smoke 证据混写 / 失败无痕 / 日期敏感 | `chore(quality)` | artifact 拆 `observed`/`simulated`；失败也落盘；交易日由官方日历推导 |
-| 无 lint/CI | `chore(quality)` | ESLint 9 + Prettier + `.editorconfig`；Windows CI 覆盖两道门禁、typecheck、lint、test、build |
-| CSS token 与设计文档相反 | `chore(quality)` | `:root` 语义变量投入 85 处替换（var 使用 9 → 94 处）；DESIGN_SYSTEM 与实现对齐 |
-| 产品名混用 | `chore(naming)` | 统一为"攒股收息"，appId/可执行文件名保持不变 |
-| 文档漂移 / 缺发布运维资料 | `docs(...)` | 重写架构与 README，新增评审归档、ADR、RUNBOOK、许可与测试分层说明 |
+- 域隔离门禁在 Windows 上恢复实际扫描（此前静默扫描 0 个文件）；
+- AppService 拆为六个用例服务，实盘行情补齐收敛为单一实现；
+- IPC 通道常量化、入口运行时校验、错误码信封，UI 不再把瞬时故障当数据不存在；
+- 删除 108 处评审轮次标签、统一行尾，引入 ESLint/Prettier 与 Windows CI；
+- 架构、README、数据源与测试说明与代码对齐，新增评审归档、ADR、RUNBOOK 与许可文件。
+
+## 2. 未关闭问题
+
+| # | 严重度 | 问题 | 现状 | 关闭条件 |
+| --- | --- | --- | --- | --- |
+| 1 | P1 | 构建与打包门禁未闭环 | 本机 `npm run build` 在 renderer 阶段报 esbuild 临时文件 `Access is denied`（三次复现）；`pack:portable` 未执行；CI 已配置但运行结果未核验 | CI 或干净环境 build 通过，或定位为环境问题并记录规避方案，且完成一次打包 |
+| 2 | P1 | 联网 smoke 未重跑 | 证据仍是 2026-08-09 旧格式；失败落盘的新逻辑未经过真实运行 | `smoke:market-data` 产生 `status=passed` 与 `observed` 段，并在发布说明记录时间 |
+| 3 | P2 | 装饰色未 token 化 | `index.css` 在 `:root` 之外仍有 194 处 / 131 种十六进制色 | 按 DESIGN_SYSTEM 登记规则逐步收敛；不阻断发布 |
+| 4 | P2 | 发布物第三方许可未核验 | 尚无便携产物，无法确认 Electron/Chromium 许可文件随包 | 打包后解包检查并记录 |
+| 5 | P2 | 2027 官方日历未发布 | `2027.json` 为 `pending_official_schedule`，跨年构建被有意阻断 | 公告发布后录入并跑日历门禁 |
+| 6 | P2 | 主进程入口无直接测试 | `main.ts`/`preload.ts`/`backupRestoreWorker.ts` 无单测；无覆盖率阈值 | 增加入口级测试，或以 CI 构建 + 人工冒烟替代并记录 |
+| 7 | P2 | 端到端走查与外部对账未做 | 未启动应用做交互/可访问性检查；未与成交单或公告对账 | 完成一次走查清单与至少一个标的的对账 |
 
 ## 3. 验证结果
 
@@ -37,15 +38,17 @@
 | `npm run typecheck` | PASS |
 | `npm run lint` | PASS（0 error） |
 | `npm test` | PASS：25 个文件 / 304 项 |
-| `npm run check:domain-boundaries` | PASS，扫描 108 个文件（此前扫描 0 个） |
-| `npm run check:market-calendar` | PASS（2026 official；2027 仍 pending） |
-| `npm run build` | 本机 renderer 阶段因 esbuild 临时文件 `Access is denied` 失败，main/preload 构建成功；疑为环境问题，已放入 CI 验证 |
-| `npm run smoke:market-data` | 未执行（真实联网且会覆盖证据文件） |
+| `npm run check:domain-boundaries` | PASS，扫描 125 个文件 |
+| `npm run check:market-calendar` | PASS（2026 official；2027 pending） |
+| `npm run build` | FAIL（问题 1） |
+| `npm run smoke:market-data` | 未执行（问题 2） |
+| `npm run pack:portable` | 未执行（问题 1、4） |
 
-## 4. 未关闭风险
+## 4. 已接受的设计代价（不计划修复）
 
-1. `npm run build` 在评审机上未能复现通过；CI 首次运行前不得宣称发布门禁已验证。
-2. 联网 smoke 仍是人工步骤，最后一次成功证据为 2026-08-09；上游接口变化只能靠发布前重跑暴露。
-3. 2027 年度休市安排未发布，跨年后构建会被日历门禁阻断（有意行为）。
-4. 页面级强调色仍有约 130 个未 token 化；它们是装饰色，不影响语义变量。
-5. 未做端到端 UI 走查与外部数据对账；本次结论基于源码、单测与门禁输出。
+- 长任务没有进度事件与取消（ADR-0001）；
+- 上游抖动直接导致严格回测失败（ADR-0003）；
+- Schema 1 不支持迁移（ADR-0002）；
+- smoke 需人工联网执行，不进入每次 CI；
+- 前端页面文件仍偏大（`TradesPage.tsx` 944 行、`SettingsPage.tsx` 641 行）；
+- 数据适配器与 Research 的 Python 实现有意重复（三域隔离约束）。
