@@ -1,0 +1,10 @@
+Copyright (c) 2026 trading-topic. All rights reserved.
+
+本仓库是私有项目，当前**未授予开源许可**（未采用 MIT / Apache-2.0 等 OSI 许可证）。
+未经版权持有人书面同意，不得复制、分发、修改或用于商业用途。
+
+第三方组件的许可与归属见 `src/desktop/THIRD_PARTY_NOTICES.md`；这些组件仍按其各自
+许可证授权，本声明不改变其条款。
+
+如果项目未来选择开源，请由版权持有人选定正式许可证、替换本文件，并同步更新
+第三方 notices 与 README 的"许可"章节。

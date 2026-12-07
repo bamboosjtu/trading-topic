@@ -72,4 +72,7 @@ npm install
 npm run dev
 ```
 
-更具体的研究与协作规则见 [AGENTS.md](AGENTS.md)。
+产品文档入口：[src/desktop/README.md](src/desktop/README.md)（开发命令与能力边界）、
+[docs/product/](docs/product/)（PRD、架构、发布手册、ADR）、[docs/README.md](docs/README.md)（文档索引）。
+
+更具体的研究与协作规则见 [AGENTS.md](AGENTS.md)。仓库许可见 [LICENSE](LICENSE)。
