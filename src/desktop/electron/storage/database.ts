@@ -20,6 +20,7 @@ import type {
   ValidatedBackupPayload,
 } from "../../shared/contracts";
 import { rows } from "./dbUtil";
+import { assertBacktestDataQuality } from "../domain/backtestDataQuality";
 import {
   DEFAULT_SETTINGS,
   SCHEMA_FINGERPRINT,
@@ -74,9 +75,11 @@ import {
   restoreBackup as restoreBackupFrom,
 } from "./backupRepository";
 
+/** 日志保留条数：仅用于诊断，不需要无限增长。 */
+const MAX_LOG_ROWS = 5_000;
+
 export class LocalDatabase {
   private constructor(private readonly database: BetterSqlite3.Database) {}
-
   static async open(filePath: string): Promise<LocalDatabase> {
     const database = new BetterSqlite3(filePath);
     database.pragma("foreign_keys = ON");
@@ -134,6 +137,13 @@ export class LocalDatabase {
         "INSERT INTO app_logs(created_at, level, message) VALUES (?, ?, ?)",
       )
       .run(new Date().toISOString(), level, sanitized);
+    // 日志是诊断用途，不是业务数据：保留最近 N 条，避免长期使用后
+    // 日志导出无限膨胀。
+    this.database
+      .prepare(
+        "DELETE FROM app_logs WHERE id <= (SELECT MAX(id) FROM app_logs) - ?",
+      )
+      .run(MAX_LOG_ROWS);
   }
 
   getLogs(): string {
@@ -145,20 +155,13 @@ export class LocalDatabase {
       .join("\n");
   }
 
+  /**
+   * R1 的费用与口径是产品常量，不提供用户配置。
+   * 设置表只用于备份契约的完整性校验；读取时始终返回当前发布常量，
+   * 避免旧库中残留的值悄悄改变计算口径。
+   */
   getSettings(): AppSettings {
-    const result = rows<{ value_json: string }>(
-      this.database,
-      "SELECT value_json FROM settings WHERE key = 'app'",
-    )[0];
-    const stored = result
-      ? (JSON.parse(result.value_json) as AppSettings)
-      : DEFAULT_SETTINGS;
-    return {
-      ...stored,
-      commissionRate: 0,
-      minimumCommission: 0,
-      caliberVersion: DEFAULT_SETTINGS.caliberVersion,
-    };
+    return { ...DEFAULT_SETTINGS };
   }
 
   addLedger(entry: LedgerEntry): void {
@@ -177,6 +180,15 @@ export class LocalDatabase {
     experiment: BacktestExperiment,
     marketData: MarketDataCacheEntry[],
   ): void {
+    // 数据质量是回测证据的组成部分，写入前在仓储门面复验；
+    // 具体 SQL 仓储不依赖 domain，storage -> domain 的单向依赖只在本层发生。
+    assertBacktestDataQuality(experiment.dataQuality, "回测试验数据质量");
+    for (const result of experiment.results) {
+      assertBacktestDataQuality(
+        result.dataQuality,
+        `回测结果 ${result.id} 数据质量`,
+      );
+    }
     saveBacktestExperimentWithMarketDataFrom(
       this.database,
       experiment,

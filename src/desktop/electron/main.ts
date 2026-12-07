@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, appendFileSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -416,8 +416,8 @@ function registerIpc(): void {
       "utf8",
     );
     // JSON 解析和领域校验在 worker 线程完成，避免冻结主进程。
-    // 领域完整性校验在 storage 层之外完成，避免 storage→domain 反向依赖。
     // 校验失败时不会进入 restoreBackup，现有数据不被触碰。
+    // 仓储门面（storage）单向复用 domain 的纯校验函数，domain 不依赖 storage。
     // 补充 exit 兜底和超时，避免 worker 异常退出但未触发 message/error
     // 时 Promise 永远悬挂。
     const schemaVersion = database.getSchemaVersion();
@@ -506,12 +506,47 @@ app
   })
   .catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
+    recordFatal("startup", error);
     dialog.showErrorBox(
       "投资研究实验室无法启动",
       `${message}\n\nMVP 不迁移或兼容旧数据库。请保留原文件，并使用新的本地数据目录启动当前版本。`,
     );
     app.quit();
   });
+
+/** 崩溃/未处理异常落盘：数据库可能尚未打开，文件日志是唯一可靠通道。 */
+function recordFatal(scope: string, error: unknown): void {
+  const detail =
+    error instanceof Error ? (error.stack ?? error.message) : String(error);
+  try {
+    appendFileSync(
+      join(app.getPath("userData"), "crash.log"),
+      `[${new Date().toISOString()}] ${scope}\n${detail}\n\n`,
+      "utf8",
+    );
+  } catch {
+    // 崩溃路径本身不再抛错，避免二次失败掩盖原始异常。
+  }
+  try {
+    database?.log("error", `${scope}: ${detail}`.slice(0, 2_000));
+  } catch {
+    // 同上。
+  }
+}
+
+process.on("uncaughtException", (error) => {
+  recordFatal("uncaughtException", error);
+  if (app.isReady()) {
+    dialog.showErrorBox("投资研究实验室发生未处理错误", String(error?.message ?? error));
+  }
+  app.quit();
+});
+
+process.on("unhandledRejection", (reason) => {
+  // 后台异步任务（行情刷新、备份校验）的拒绝不应静默消失，
+  // 也不应让应用直接退出；记录后继续运行。
+  recordFatal("unhandledRejection", reason);
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

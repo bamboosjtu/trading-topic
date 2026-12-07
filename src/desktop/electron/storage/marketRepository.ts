@@ -199,6 +199,11 @@ export function insertMarketData(
   database: BetterSqlite3.Database,
   entry: MarketDataCacheEntry,
 ): void {
+  if (entry.provenance.adjustment !== "none") {
+    throw new Error(
+      "回测行情只能缓存不复权价格；前复权 K 线不进入市场行情表",
+    );
+  }
   const dataCutoff =
     entry.provenance.dataCutoff ?? entry.prices.at(-1)?.date;
   if (!dataCutoff && entry.prices.length) {
@@ -233,6 +238,16 @@ export function saveLiveMarketPriceSnapshots(
   database: BetterSqlite3.Database,
   entries: MarketDataCacheEntry[],
 ): void {
+  // 实盘估值只接受不复权收盘价；主键 (symbol, trade_date) 不含 adjustment，
+  // 混入前复权行会让估值静默使用错误价格。
+  const misadjusted = entries.find(
+    (entry) => entry.provenance.adjustment !== "none",
+  );
+  if (misadjusted) {
+    throw new Error(
+      `实盘行情只能缓存不复权价格：${misadjusted.symbol} 携带 ${misadjusted.provenance.adjustment}`,
+    );
+  }
   const insertPrice = database.prepare(
     buildInsertSql("live_market_prices", LIVE_MARKET_PRICE_COLUMNS, true),
   );

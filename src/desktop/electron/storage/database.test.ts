@@ -1683,3 +1683,44 @@ describe("停牌证据原子替换", () => {
     expect(inRange[0].startDate).toBe("2025-08-04");
   });
 });
+
+describe("日志保留与行情调整口径", () => {
+  it("日志只保留最近 5000 条，避免日志导出无限膨胀", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "stock-income-log-"));
+    temporaryDirectories.push(directory);
+    const database = await openDatabase(join(directory, "log.sqlite"));
+    for (let index = 0; index < 5_010; index += 1) {
+      database.log("info", `entry ${index}`);
+    }
+    const lines = database.getLogs().split("\n");
+    expect(lines.length).toBeLessThanOrEqual(5_000);
+    expect(lines.at(-1)).toContain("entry 5009");
+    expect(lines[0]).toContain("entry 10");
+  });
+
+  it("实盘行情拒绝前复权快照", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "stock-income-qfq-"));
+    temporaryDirectories.push(directory);
+    const database = await openDatabase(join(directory, "qfq.sqlite"));
+    expect(() =>
+      database.saveLiveMarketPriceSnapshots([
+        {
+          symbol: "601398",
+          prices: [{ date: "2026-07-24", close: 5 }],
+          dividends: [],
+          requestedFrom: "2026-07-24",
+          requestedThrough: "2026-07-24",
+          provenance: {
+            source: "tencent",
+            primarySource: "tencent",
+            fallbackUsed: false,
+            fetchedAt: "2026-07-24T08:00:00Z",
+            dataCutoff: "2026-07-24",
+            adjustment: "qfq",
+            caliberVersion: BACKTEST_CALIBER_VERSION,
+          },
+        },
+      ]),
+    ).toThrow("实盘行情只能缓存不复权价格");
+  });
+});

@@ -9,7 +9,6 @@ import type {
 } from "../../shared/contracts";
 import {
   aggregateBacktestDataQuality,
-  assertBacktestDataQuality,
 } from "../domain/backtestDataQuality";
 import { rows } from "./dbUtil";
 import { insertMarketData } from "./marketRepository";
@@ -18,7 +17,6 @@ export function insertExperiment(
   database: BetterSqlite3.Database,
   experiment: BacktestExperiment,
 ): void {
-  assertBacktestDataQuality(experiment.dataQuality, "回测试验数据质量");
   database
     .prepare(
       `INSERT INTO backtest_experiments(
@@ -39,10 +37,6 @@ export function insertExperiment(
      ) VALUES (?, ?, ?, ?, ?)`,
   );
   for (const result of experiment.results) {
-    assertBacktestDataQuality(
-      result.dataQuality,
-      `回测结果 ${result.id} 数据质量`,
-    );
     if (result.experimentId !== experiment.experimentId) {
       throw new Error("回测结果与实验编号不一致");
     }
