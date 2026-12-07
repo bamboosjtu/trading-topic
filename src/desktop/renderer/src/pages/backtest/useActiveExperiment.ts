@@ -1,3 +1,4 @@
+import { queryKeys } from "../../api/queryKeys";
 import { useQuery } from "@tanstack/react-query";
 import { api, type BacktestExperiment } from "../../api/client";
 
@@ -6,7 +7,7 @@ export function useActiveExperiment(
   currentExperiment: BacktestExperiment | null,
 ) {
   const persisted = useQuery({
-    queryKey: ["backtest:experiment", activeExperimentId],
+    queryKey: queryKeys.backtestExperiment(activeExperimentId),
     queryFn: () => api.getBacktestExperiment(activeExperimentId!),
     enabled:
       Boolean(activeExperimentId) &&

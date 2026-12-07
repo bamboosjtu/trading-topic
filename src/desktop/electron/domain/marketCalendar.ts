@@ -114,6 +114,26 @@ export function isConfirmedMarketClosureDate(date: string): boolean {
 }
 
 /**
+ * 展开指定年度的法定休市日（不含周末）。
+ *
+ * 前端日期选择器需要与后端交易日规则一致，避免用户选中节假日后再被拒绝；
+ * 只暴露已确认年度，`pending_official_schedule` 年度返回空数组。
+ */
+export function confirmedClosuresInYear(year: number): string[] {
+  const calendar = ANNUAL_MARKET_CALENDARS.find(
+    (item) => item.year === year && item.status === "official",
+  );
+  if (!calendar) return [];
+  const dates: string[] = [];
+  for (const [start, end] of calendar.closures) {
+    for (let date = start; date <= end; date = addDays(date, 1)) {
+      dates.push(date);
+    }
+  }
+  return dates;
+}
+
+/**
  * 指定年度是否已有上交所正式公告日历。只有拥有正式日历的年度才能
  * 逐交易日核对行情完整性；其余年度仅能依靠周末规则和 120 天阈值。
  */

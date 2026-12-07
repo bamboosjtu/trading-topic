@@ -1,3 +1,4 @@
+import { queryKeys } from "../api/queryKeys";
 import { useState } from "react";
 import {
   Alert,
@@ -99,7 +100,7 @@ const SOURCE_HEALTH_LABELS: Record<
 
 function DataSourceHealthSection() {
   const sourceHealth = useQuery({
-    queryKey: ["data-source-health"],
+    queryKey: queryKeys.dataSourceHealth,
     queryFn: api.checkDataSources,
     enabled: false,
     retry: false,
@@ -229,7 +230,7 @@ function TradingInterruptionSection() {
   const [modalOpen, setModalOpen] = useState(false);
 
   const { data: interruptions = [] } = useQuery({
-    queryKey: ["trading-interruptions"],
+    queryKey: queryKeys.tradingInterruptions,
     queryFn: () => api.listTradingInterruptions(),
   });
 
@@ -240,7 +241,7 @@ function TradingInterruptionSection() {
       setModalOpen(false);
       form.resetFields();
       await queryClient.invalidateQueries({
-        queryKey: ["trading-interruptions"],
+        queryKey: queryKeys.tradingInterruptions,
       });
     },
     onError: (error) => message.error(error.message),
@@ -251,7 +252,7 @@ function TradingInterruptionSection() {
     onSuccess: async () => {
       message.success("停牌证据已删除");
       await queryClient.invalidateQueries({
-        queryKey: ["trading-interruptions"],
+        queryKey: queryKeys.tradingInterruptions,
       });
     },
     onError: (error) => message.error(error.message),
@@ -407,13 +408,13 @@ function TradingInterruptionSection() {
 export function SettingsPage() {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const health = useQuery({ queryKey: ["health"], queryFn: api.health });
+  const health = useQuery({ queryKey: queryKeys.health, queryFn: api.health });
   const settings = useQuery({
-    queryKey: ["settings"],
+    queryKey: queryKeys.settings,
     queryFn: api.getSettings,
   });
   const diagnostics = useQuery({
-    queryKey: ["diagnostics"],
+    queryKey: queryKeys.diagnostics,
     queryFn: api.getDiagnostics,
   });
 

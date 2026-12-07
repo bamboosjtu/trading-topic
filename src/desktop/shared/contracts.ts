@@ -942,6 +942,11 @@ export interface AppDiagnostics {
   stockDirectory: DirectoryProvenance | null;
   etfDirectory: DirectoryProvenance | null;
   marketCalendars: MarketCalendarDiagnostic[];
+  /**
+   * 当前年度已确认的法定休市日（含区间展开），供界面日期选择器与后端
+   * 交易日规则保持一致；不含周末，周末由日期组件自身规则处理。
+   */
+  currentYearClosures: string[];
 }
 
 export type BacktestChartMetric = "kline" | "return" | "drawdown";

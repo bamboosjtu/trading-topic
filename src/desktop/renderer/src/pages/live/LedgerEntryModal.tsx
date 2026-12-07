@@ -26,6 +26,7 @@ import {
   useInstrumentPicker,
   type InstrumentCatalogStatus,
 } from "../_shared/useInstrumentPicker";
+import { useMarketClosures } from "../_shared/useMarketClosures";
 import { DIRECT_ENTRY_TYPE_OPTIONS } from "./liveConstants";
 import { money, numberValue } from "./liveFormat";
 
@@ -130,6 +131,9 @@ export function LedgerEntryModal({
   const [saving, setSaving] = useState(false);
   const isSecurityEntry = ["buy", "sell", "dividend"].includes(entryType);
   const isTrade = entryType === "buy" || entryType === "sell";
+  // 与后端交易日规则共用同一份官方休市日：此前只拦周末，节假日要等提交
+  // 之后才被拒绝。
+  const marketClosures = useMarketClosures();
   const { autoCompleteProps } = useInstrumentPicker({
     form,
     stocks,
@@ -258,10 +262,16 @@ export function LedgerEntryModal({
             rules={[{ required: true, message: "请选择业务日期" }]}
           >
             <DatePicker
-              disabledDate={(value) =>
-                value.format("YYYY-MM-DD") > currentMarketDate() ||
-                (isTrade && (value.day() === 0 || value.day() === 6))
-              }
+              disabledDate={(value) => {
+                const date = value.format("YYYY-MM-DD");
+                if (date > currentMarketDate()) return true;
+                if (!isTrade) return false;
+                return (
+                  value.day() === 0 ||
+                  value.day() === 6 ||
+                  marketClosures.has(date)
+                );
+              }}
             />
           </Form.Item>
           {isSecurityEntry ? (

@@ -1,3 +1,4 @@
+import { queryKeys } from "../api/queryKeys";
 import { useMemo } from "react";
 import { Alert, Button, Layout } from "antd";
 import {
@@ -51,12 +52,12 @@ export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { data: health } = useQuery({
-    queryKey: ["health"],
+    queryKey: queryKeys.health,
     queryFn: api.health,
     retry: 0,
   });
   const { data: diagnostics } = useQuery({
-    queryKey: ["diagnostics"],
+    queryKey: queryKeys.diagnostics,
     queryFn: api.getDiagnostics,
     retry: 0,
   });

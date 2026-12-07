@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKTEST_RANGE_YEARS, MAX_BACKTEST_YEARS } from "../../shared/constants";
 import {
+  confirmedClosuresInYear,
   expectedTradingDatesWithCoverage,
   isConfirmedMarketClosureDate,
   isConfirmedMarketClosureRange,
@@ -191,5 +192,22 @@ describe("expectedTradingDatesWithCoverage", () => {
       officialYears: [],
       uncoveredYears: [],
     });
+  });
+});
+
+describe("前端可用的年度休市日", () => {
+  it("展开官方休市区间，供日期选择器与后端规则保持一致", () => {
+    const closures = confirmedClosuresInYear(2026);
+    expect(closures).toContain("2026-01-01");
+    expect(closures).toContain("2026-10-05");
+    // 区间按天展开，不是只返回区间端点。
+    expect(closures.filter((date) => date.startsWith("2026-10-")).length).toBeGreaterThan(1);
+    // 升序且不重复。
+    expect([...closures].sort()).toEqual(closures);
+    expect(new Set(closures).size).toBe(closures.length);
+  });
+
+  it("尚未发布官方安排的年度返回空数组，不猜测休市日", () => {
+    expect(confirmedClosuresInYear(2027)).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { queryKeys } from "../../api/queryKeys";
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Pagination, Select, Skeleton, Table, Tag, Tooltip } from "antd";
 import { useQuery } from "@tanstack/react-query";
@@ -72,7 +73,7 @@ export function BacktestDetailModal({
     SimpleBacktestRow["event"][]
   >([]);
   const detail = useQuery({
-    queryKey: ["backtest:detail", result?.id],
+    queryKey: queryKeys.backtestDetail(result?.id),
     queryFn: () => api.getBacktestDetail(result!.id),
     enabled: Boolean(result),
     staleTime: Number.POSITIVE_INFINITY,

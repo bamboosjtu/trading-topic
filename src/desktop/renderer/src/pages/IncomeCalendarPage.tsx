@@ -1,3 +1,4 @@
+import { queryKeys } from "../api/queryKeys";
 import { useEffect, useMemo, useState } from "react";
 import {
   App,
@@ -76,7 +77,7 @@ export function IncomeCalendarPage() {
     [month, scope, symbol],
   );
   const calendar = useQuery({
-    queryKey: ["income-calendar", query],
+    queryKey: queryKeys.incomeCalendar(query),
     queryFn: () => api.getIncomeCalendar(query),
   });
   const exportData = useMutation({

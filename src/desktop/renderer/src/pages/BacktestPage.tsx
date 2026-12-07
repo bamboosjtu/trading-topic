@@ -1,3 +1,4 @@
+import { queryKeys } from "../api/queryKeys";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, App, Button, Form, Skeleton, Space } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
@@ -56,17 +57,17 @@ export function BacktestPage() {
   const [symbolPickerOpen, setSymbolPickerOpen] = useState(false);
 
   const stocks = useQuery({
-    queryKey: ["stocks"],
+    queryKey: queryKeys.instruments("stock"),
     queryFn: api.listAStocks,
     staleTime: 60 * 60 * 1_000,
   });
   const etfs = useQuery({
-    queryKey: ["etfs"],
+    queryKey: queryKeys.instruments("etf"),
     queryFn: api.listEtfs,
     staleTime: 60 * 60 * 1_000,
   });
   const experiments = useQuery({
-    queryKey: ["backtest:experiments"],
+    queryKey: queryKeys.backtestExperiments,
     queryFn: api.listBacktestExperiments,
   });
   const active = useActiveExperiment(
@@ -134,9 +135,9 @@ export function BacktestPage() {
         : (experiment.results[0]?.symbol ?? chartSymbol);
       setChartSymbol(nextChartSymbol);
       void queryClient.invalidateQueries({
-        queryKey: ["backtest:experiments"],
+        queryKey: queryKeys.backtestExperiments,
       });
-      void queryClient.invalidateQueries({ queryKey: ["health"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.health });
       message.success(`已完成 ${experiment.results.length} 个标的回测`);
     },
     onError: (error) => message.error(error.message),
@@ -171,10 +172,10 @@ export function BacktestPage() {
         setViewingReadonly(false);
       }
       void queryClient.invalidateQueries({
-        queryKey: ["backtest:experiments"],
+        queryKey: queryKeys.backtestExperiments,
       });
       void queryClient.invalidateQueries({
-        queryKey: ["backtest:workspace"],
+        queryKey: queryKeys.backtestWorkspace,
       });
       message.success("回测试验已删除");
     },
@@ -206,7 +207,7 @@ export function BacktestPage() {
     setViewingReadonly(false);
     setDetail(null);
     queryClient.removeQueries({
-      queryKey: ["backtest:experiment", failedExperimentId],
+      queryKey: queryKeys.backtestExperiment(failedExperimentId),
       exact: true,
     });
   }, [active.error, activeExperimentId, queryClient]);

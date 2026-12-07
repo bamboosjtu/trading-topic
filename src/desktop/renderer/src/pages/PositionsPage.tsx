@@ -1,3 +1,4 @@
+import { queryKeys } from "../api/queryKeys";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -76,14 +77,14 @@ export function PositionsPage() {
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const overview = useQuery({
-    queryKey: ["positions:overview"],
+    queryKey: queryKeys.positions,
     queryFn: api.getPositionsOverview,
   });
   const refresh = useMutation({
     mutationFn: api.refreshPositionsMarket,
     onSuccess: (result) => {
-      queryClient.setQueryData(["positions:overview"], result.overview);
-      void queryClient.invalidateQueries({ queryKey: ["health"] });
+      queryClient.setQueryData(queryKeys.positions, result.overview);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.health });
       if (result.tailStatus !== "incomplete") {
         message.success("行情快照已刷新");
       } else {

@@ -1,3 +1,4 @@
+import { queryKeys } from "../api/queryKeys";
 import { useMemo, useState } from "react";
 import {
   Alert,
@@ -57,6 +58,7 @@ import {
 } from "./live/liveFormat";
 import { LedgerEntryModal, type LedgerFormValues } from "./live/LedgerEntryModal";
 import { beijingDate, beijingTimestamp } from "./_shared/format";
+import { useDebouncedValue } from "./_shared/useDebouncedValue";
 
 const { RangePicker } = DatePicker;
 type LedgerPageSize = (typeof LIVE_LEDGER_PAGE_SIZES)[number];
@@ -101,6 +103,7 @@ export function TradesPage() {
   const [securityType, setSecurityType] = useState<SecurityType>();
   const [symbol, setSymbol] = useState(searchParams.get("symbol") ?? undefined);
   const [keyword, setKeyword] = useState("");
+  const debouncedKeyword = useDebouncedValue(keyword, 300);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<LedgerPageSize>(20);
   const [detail, setDetail] = useState<LedgerRecordView | null>(null);
@@ -118,23 +121,23 @@ export function TradesPage() {
       entryTypes: entryTypes.length ? entryTypes : undefined,
       securityType,
       symbol,
-      keyword: keyword.trim() || undefined,
+      keyword: debouncedKeyword.trim() || undefined,
       page,
       pageSize,
     }),
-    [dateRange, entryTypes, keyword, page, pageSize, securityType, symbol],
+    [dateRange, debouncedKeyword, entryTypes, page, pageSize, securityType, symbol],
   );
   const ledger = useQuery({
-    queryKey: ["ledger:query", query],
+    queryKey: queryKeys.ledger(query),
     queryFn: () => api.queryLedger(query),
   });
   const stockCatalog = useQuery({
-    queryKey: ["instruments", "stock"],
+    queryKey: queryKeys.instruments("stock"),
     queryFn: api.listAStocks,
     staleTime: 24 * 60 * 60 * 1000,
   });
   const etfCatalog = useQuery({
-    queryKey: ["instruments", "etf"],
+    queryKey: queryKeys.instruments("etf"),
     queryFn: api.listEtfs,
     staleTime: 24 * 60 * 60 * 1000,
   });
@@ -154,7 +157,7 @@ export function TradesPage() {
   };
   // 待确认分红：后端 listPendingDividends 返回全部状态记录，前端按 status=pending 过滤。
   const pendingDividendsQuery = useQuery({
-    queryKey: ["pending-dividends"],
+    queryKey: queryKeys.pendingDividends,
     queryFn: () => api.listPendingDividends(),
   });
   const pendingCandidates = useMemo(
@@ -173,10 +176,10 @@ export function TradesPage() {
   });
   const resetPage = () => setPage(1);
   const refreshLivePages = () => {
-    void queryClient.invalidateQueries({ queryKey: ["ledger:query"] });
-    void queryClient.invalidateQueries({ queryKey: ["positions:overview"] });
-    void queryClient.invalidateQueries({ queryKey: ["income-calendar"] });
-    void queryClient.invalidateQueries({ queryKey: ["health"] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.ledgerRoot });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.positions });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.incomeCalendarRoot });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.health });
   };
   const discoverMutation = useMutation({
     mutationFn: () => api.discoverPendingDividends(),
@@ -195,7 +198,7 @@ export function TradesPage() {
       } else {
         message.success(summary);
       }
-      void queryClient.invalidateQueries({ queryKey: ["pending-dividends"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pendingDividends });
     },
     onError: (error) => message.error(error.message),
   });
@@ -211,8 +214,8 @@ export function TradesPage() {
     }) => api.confirmPendingDividend(id, input),
     onSuccess: (ledgerEntry, { buyAfter, candidate }) => {
       message.success("分红已确认");
-      void queryClient.invalidateQueries({ queryKey: ["pending-dividends"] });
-      void queryClient.invalidateQueries({ queryKey: ["ledger:query"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pendingDividends });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.ledgerRoot });
       refreshLivePages();
       setConfirmState(null);
       // 确认后买入：退化为普通买入快捷入口，仅预填标的信息并记录非财务关联。
@@ -234,7 +237,7 @@ export function TradesPage() {
     mutationFn: (id: string) => api.ignorePendingDividend(id),
     onSuccess: () => {
       message.success("已忽略该分红候选");
-      void queryClient.invalidateQueries({ queryKey: ["pending-dividends"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pendingDividends });
     },
     onError: (error) => message.error(error.message),
   });

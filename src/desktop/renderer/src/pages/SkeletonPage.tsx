@@ -2,6 +2,10 @@ import { Skeleton } from "antd";
 import { useLocation } from "react-router-dom";
 
 const PAGE_META: Record<string, { title: string; description: string }> = {
+  "/backtest": {
+    title: "历史回测",
+    description: "正在读取本地市场快照与回测实验。",
+  },
   "/positions": {
     title: "持仓明细",
     description: "正在读取本地持仓与行情估值。",

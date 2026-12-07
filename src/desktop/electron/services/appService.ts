@@ -26,7 +26,11 @@ import type {
   StockInfo,
 } from "../../shared/contracts";
 import { checkDataSourceHealth } from "../data/dataSourceHealth";
-import { marketCalendarDiagnostics } from "../domain/marketCalendar";
+import { currentMarketDate } from "../domain/dateUtils";
+import {
+  confirmedClosuresInYear,
+  marketCalendarDiagnostics,
+} from "../domain/marketCalendar";
 import type { LocalDatabase } from "../storage/database";
 import { BacktestService } from "./backtestService";
 import { CatalogService } from "./catalogService";
@@ -69,11 +73,13 @@ export class AppService {
   }
 
   getDiagnostics(): AppDiagnostics {
+    const currentYear = Number(currentMarketDate().slice(0, 4));
     return {
       schemaVersion: this.database.getSchemaVersion(),
       stockDirectory: this.database.getDirectoryProvenance("stock"),
       etfDirectory: this.database.getDirectoryProvenance("etf"),
       marketCalendars: marketCalendarDiagnostics(),
+      currentYearClosures: confirmedClosuresInYear(currentYear),
     };
   }
 
