@@ -11,6 +11,7 @@ export default defineConfig({
             "electron/services/**/*.unit.test.ts",
             "shared/**/*.test.ts",
             "renderer/src/**/*.test.{ts,tsx}",
+            "scripts/**/*.test.mjs",
           ],
         },
       },

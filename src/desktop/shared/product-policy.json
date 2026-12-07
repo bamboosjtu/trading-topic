@@ -1,0 +1,7 @@
+{
+  "maxBacktestYears": 15,
+  "minInstrumentCount": {
+    "stock": 1000,
+    "etf": 1000
+  }
+}

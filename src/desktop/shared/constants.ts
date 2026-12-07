@@ -1,7 +1,16 @@
+import productPolicy from "./product-policy.json";
+
 export const BACKTEST_CALIBER_VERSION = "bank-dca-r1-node-v4";
 
 export const BACKTEST_MAX_SYMBOLS = 10;
+/** 最大回测年限只从 product-policy.json 读取，脚本与测试共用同一来源。 */
+export const MAX_BACKTEST_YEARS = productPolicy.maxBacktestYears;
 export const BACKTEST_RANGE_YEARS = [3, 5, 10, 15] as const;
+if (Math.max(...BACKTEST_RANGE_YEARS) !== MAX_BACKTEST_YEARS) {
+  throw new Error(
+    `快捷回测年限与产品策略不一致：constants=${Math.max(...BACKTEST_RANGE_YEARS)}，policy=${MAX_BACKTEST_YEARS}`,
+  );
+}
 export const BACKTEST_DIVIDEND_TIMINGS = [
   "ex_date",
   "payment_date",

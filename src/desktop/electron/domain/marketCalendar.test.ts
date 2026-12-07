@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKTEST_RANGE_YEARS } from "../../shared/constants";
+import { BACKTEST_RANGE_YEARS, MAX_BACKTEST_YEARS } from "../../shared/constants";
 import {
   expectedTradingDatesWithCoverage,
   isConfirmedMarketClosureDate,
@@ -10,6 +10,7 @@ import {
   marketCalendarDiagnostics,
   tradeDateStatus,
 } from "./marketCalendar";
+import { currentMarketDate } from "./dateUtils";
 
 describe("正式收盘日边界", () => {
   const calendar = [
@@ -138,27 +139,28 @@ describe("expectedTradingDatesWithCoverage", () => {
   });
 
   /**
-   * P0 回归：发布覆盖范围诊断。
-   * 产品支持最大 15 年回测（BACKTEST_RANGE_YEARS 含 15）。
-   * 当前年度 2026 时，严格日历要求起始年为 2026 - 15 = 2011（不是 2012）。
-   * scripts/check-market-calendar.mjs 使用 `currentYearNum - maxBacktestYears`
-   * 计算最小回测年度，本测试同时验证该算术结果与日历覆盖函数一致。
+   * 发布覆盖范围回归。
+   *
+   * 最大回测年限来自 shared/product-policy.json（脚本与常量共用），
+   * 起始年按"当前年度 − 最大年限"计算，不再把 2026 写死：跨年后本用例仍然
+   * 验证同一条策略，而不会因为年份过期变成永远通过的空断言。
    */
-  it("2026 年最大 15 年回测起始年为 2011（不是 2012）", () => {
-    // 1. 直接验证脚本算术逻辑：currentYearNum - maxBacktestYears === 2011
-    const currentYearNum = 2026;
+  it("当前年度最大回测区间与官方日历覆盖一致", () => {
+    const currentYear = Number(currentMarketDate().slice(0, 4));
     const maxBacktestYears = Math.max(...BACKTEST_RANGE_YEARS);
-    expect(maxBacktestYears).toBe(15);
-    const minBacktestYear = currentYearNum - maxBacktestYears;
-    expect(minBacktestYear).toBe(2011);
-
-    // 2. 验证日历覆盖函数：2011-01-01 至 2026-12-31 全部 official。
-    const coverage = expectedTradingDatesWithCoverage("2011-01-01", "2026-12-31");
-    expect(coverage.uncoveredYears).toEqual([]);
-    expect(coverage.officialYears).toEqual([
-      2011, 2012, 2013, 2014, 2015,
-      2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026,
-    ]);
+    expect(maxBacktestYears).toBe(MAX_BACKTEST_YEARS);
+    const minBacktestYear = currentYear - maxBacktestYears;
+    const coverage = expectedTradingDatesWithCoverage(
+      `${minBacktestYear}-01-01`,
+      `${currentYear}-12-31`,
+    );
+    if (coverage.officialYears.includes(currentYear)) {
+      expect(coverage.uncoveredYears).toEqual([]);
+      expect(coverage.officialYears[0]).toBe(minBacktestYear);
+    } else {
+      // 当前年度官方休市安排尚未发布时，必须明确报告缺口而不是静默通过。
+      expect(coverage.uncoveredYears).toContain(currentYear);
+    }
   });
 
   it("只覆盖正式日历年份时 uncoveredYears 为空", () => {
