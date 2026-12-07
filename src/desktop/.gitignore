@@ -12,3 +12,6 @@ artifacts/*
 *.db
 *.sqlite
 *.sqlite-journal
+
+# 覆盖率输出
+coverage/
