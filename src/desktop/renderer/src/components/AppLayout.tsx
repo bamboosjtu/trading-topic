@@ -92,7 +92,7 @@ export function AppLayout() {
           <div className="app-brand">
             <div className="brand-mark">研</div>
             <div className="brand-copy">
-              <div className="brand-name">投资研究实验室</div>
+              <div className="brand-name">攒股收息</div>
               <div className="brand-en">INVESTMENT LAB</div>
             </div>
           </div>

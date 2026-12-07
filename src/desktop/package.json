@@ -2,7 +2,7 @@
   "name": "trading-topic",
   "version": "0.1.0",
   "private": true,
-  "description": "投资研究实验室 R1 桌面应用",
+  "description": "攒股收息 R1 桌面应用",
   "author": "trading-topic",
   "engines": {
     "node": ">=22"
@@ -66,7 +66,7 @@
   },
   "build": {
     "appId": "cn.tradingtopic.dividenddesk",
-    "productName": "投资研究实验室",
+    "productName": "攒股收息",
     "executableName": "dividend-desk",
     "directories": {
       "output": "release"

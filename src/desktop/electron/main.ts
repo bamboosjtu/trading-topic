@@ -77,7 +77,7 @@ function createWindow(): void {
     minWidth: 1280,
     minHeight: 720,
     backgroundColor: "#f6f8fb",
-    title: "投资研究实验室",
+    title: "攒股收息",
     autoHideMenuBar: true,
     webPreferences: {
       preload: preloadPath,
@@ -225,7 +225,7 @@ function registerIpc(): void {
       const experiment = service.getBacktestExperiment(experimentId);
       const result = await dialog.showSaveDialog({
         title: "导出回测试验",
-        defaultPath: `投资研究实验室-回测试验-${timestamp()}.xlsx`,
+        defaultPath: `攒股收息-回测试验-${timestamp()}.xlsx`,
         filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
       });
       if (result.canceled || !result.filePath) return { cancelled: true };
@@ -246,7 +246,7 @@ function registerIpc(): void {
     const overview = service.getPositionsOverview();
     const result = await dialog.showSaveDialog({
       title: "导出持仓明细",
-      defaultPath: `投资研究实验室-持仓明细-${timestamp()}.xlsx`,
+      defaultPath: `攒股收息-持仓明细-${timestamp()}.xlsx`,
       filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
@@ -268,7 +268,7 @@ function registerIpc(): void {
     });
     const result = await dialog.showSaveDialog({
       title: "导出交易流水",
-      defaultPath: `投资研究实验室-交易流水-${timestamp()}.xlsx`,
+      defaultPath: `攒股收息-交易流水-${timestamp()}.xlsx`,
       filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
@@ -291,7 +291,7 @@ function registerIpc(): void {
       const view = await service.getIncomeCalendar(canonicalQuery);
       const result = await dialog.showSaveDialog({
         title: "导出收益日历",
-        defaultPath: `投资研究实验室-收益日历-${canonicalQuery.month}-${timestamp()}.xlsx`,
+        defaultPath: `攒股收息-收益日历-${canonicalQuery.month}-${timestamp()}.xlsx`,
         filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
       });
       if (result.canceled || !result.filePath) return { cancelled: true };
@@ -359,7 +359,7 @@ function registerIpc(): void {
   secureHandle(IPC_CHANNELS.backupExport, async () => {
     const result = await dialog.showSaveDialog({
       title: "导出 JSON 备份",
-      defaultPath: `投资研究实验室-backup-${timestamp()}.json`,
+      defaultPath: `攒股收息-backup-${timestamp()}.json`,
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
@@ -485,7 +485,7 @@ function registerIpc(): void {
   secureHandle(IPC_CHANNELS.logsExport, async () => {
     const result = await dialog.showSaveDialog({
       title: "导出运行日志",
-      defaultPath: `投资研究实验室-log-${timestamp()}.txt`,
+      defaultPath: `攒股收息-log-${timestamp()}.txt`,
       filters: [{ name: "Text", extensions: ["txt"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
@@ -508,7 +508,7 @@ app
     const message = error instanceof Error ? error.message : String(error);
     recordFatal("startup", error);
     dialog.showErrorBox(
-      "投资研究实验室无法启动",
+      "攒股收息无法启动",
       `${message}\n\nMVP 不迁移或兼容旧数据库。请保留原文件，并使用新的本地数据目录启动当前版本。`,
     );
     app.quit();
@@ -537,7 +537,7 @@ function recordFatal(scope: string, error: unknown): void {
 process.on("uncaughtException", (error) => {
   recordFatal("uncaughtException", error);
   if (app.isReady()) {
-    dialog.showErrorBox("投资研究实验室发生未处理错误", String(error?.message ?? error));
+    dialog.showErrorBox("攒股收息发生未处理错误", String(error?.message ?? error));
   }
   app.quit();
 });

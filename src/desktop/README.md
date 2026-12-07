@@ -1,4 +1,4 @@
-# 投资研究实验室 R1 桌面应用
+# 攒股收息 R1 桌面应用
 
 R1 是纯 Node.js/TypeScript 的本地 Electron 应用。范围见 [PRD_R1.md](../../docs/product/PRD_R1.md)，进程与隔离边界见 [ARCHITECTURE.md](../../docs/product/ARCHITECTURE.md)。
 
@@ -38,7 +38,7 @@ npm run build
 # 发布前受控联网验证目录、行情、股票/ETF 公司行动、停复牌主备源、历史停牌回归向量和来源落库；
 # 成功证据写入并保留在 artifacts/market-data-smoke.json
 npm run smoke:market-data
-# 生成 release/portable-build-<时间戳>-<进程号>/投资研究实验室-<版本>-portable-x64.exe
+# 生成 release/portable-build-<时间戳>-<进程号>/攒股收息-<版本>-portable-x64.exe
 npm run pack:portable
 ```
 
