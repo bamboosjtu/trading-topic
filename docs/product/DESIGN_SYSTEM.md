@@ -238,9 +238,17 @@ A 股语境采用红涨绿跌：
 ## 11. Ant Design 与 CSS 映射
 
 - Ant Design Token 是组件外观的唯一基线。
-- CSS 变量承载跨组件语义颜色和布局，不在业务页面散落任意十六进制色。
+- 语义颜色变量定义在 `src/desktop/renderer/src/index.css` 的 `:root`：
+  `--color-brand`、`--color-text-strong/text/text-muted/text-subtle`、
+  `--color-canvas/panel`、`--color-stroke/stroke-soft` 与
+  `--color-finance-up/down/flat`。业务样式使用这些变量，不在页面散落色值。
+- 仍有约 130 个页面级强调色（图表、状态徽标、渐变）尚未 token 化：它们是
+  一次性装饰色，不属于跨组件语义；新增时优先复用现有变量，确需新色应先在
+  本文件登记。
 - Tailwind 主要用于布局、间距和响应式辅助，不建立第二套颜色系统。
-- 金融涨跌色使用独立类或语义变量，例如：
+- Ant Design 组件的样式覆盖集中在 `index.css` 的组件段，允许使用
+  `!important`（第三方组件优先级所需）；每次升级 AntD 需回归这些覆盖。
+- 金融涨跌色使用独立语义变量：
 
 ```css
 --color-finance-up: #e5484d;
@@ -262,4 +270,4 @@ A 股语境采用红涨绿跌：
 提交涉及数字渲染或配色的改动前，逐项确认：
 
 - **`tabular-nums`**：任何使用 `money()` / `percent()` / `numberValue()` 格式化结果的 JSX 元素，其 `className` 必须包含 `tabular-nums`（或父元素已包含）。新增直接写数字的 JSX 时同样需要补上，避免数字跳动。
-- **`brand-strong` 色值**：需要亮蓝强调色（Hover、深色链接等）时，Tailwind 侧使用 `text-brand-strong` / `bg-brand-strong` 等 token，AntD 侧通过 `theme.ts` 引用 `BRAND_STRONG` 常量，CSS 侧使用 `var(--color-brand-strong)`。不得在业务页面散落 `#0D5DC3` 硬编码。
+- **`brand-strong` 色值**：需要亮蓝强调色（Hover、深色链接等）时，Tailwind 侧使用 `text-brand-strong` / `bg-brand-strong` 等 token，AntD 侧通过 `theme.ts` 引用 `BRAND_STRONG` 常量，CSS 侧使用 `index.css` 中已有的语义变量（如 `--color-brand`）。不得在业务页面散落 `#0D5DC3` 硬编码。

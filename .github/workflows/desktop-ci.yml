@@ -1,0 +1,44 @@
+name: desktop-ci
+
+on:
+  push:
+    paths:
+      - "src/desktop/**"
+      - ".github/workflows/desktop-ci.yml"
+  pull_request:
+    paths:
+      - "src/desktop/**"
+      - ".github/workflows/desktop-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    # 产品的发布目标是 Windows x64；域隔离与日历门禁都曾因平台路径差异失效，
+    # 因此在 Windows runner 上跑，而不是 Ubuntu。
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/desktop/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Market calendar gate
+        run: npm run check:market-calendar
+      - name: Domain boundary gate
+        run: npm run check:domain-boundaries
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      # 联网 smoke 依赖外部网页后端，容易受供应商风控影响，不放进每次 CI；
+      # 发布前由维护者执行 npm run smoke:market-data 并提交证据。

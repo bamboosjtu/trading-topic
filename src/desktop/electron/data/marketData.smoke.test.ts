@@ -15,8 +15,11 @@ import {
   type MarketDataProvider,
 } from "./marketDataProvider";
 import { fetchDomesticEtfUniverse } from "./stockUniverse";
-import { latestWeekdayCandidate } from "../domain/marketCalendar";
-import { addDays } from "../domain/dateUtils";
+import {
+  expectedTradingDatesInRange,
+  latestCompletedTradingDate,
+} from "../domain/marketCalendar";
+import { addDays, currentMarketDate } from "../domain/dateUtils";
 import { checkDataSourceHealth } from "./dataSourceHealth";
 import { fetchVerifiedCorporateActions } from "./corporateActions";
 import {
@@ -24,6 +27,29 @@ import {
   fetchEastmoneyFundAnnouncementSuspensions,
   fetchEastmoneyTradingSuspensions,
 } from "./tradingSuspensions";
+
+/**
+ * 受控故障演练只属于 `simulated` 段：它故意让腾讯抛错并使用固定时钟，
+ * 不能与本次真实联网结果混在同一个字段里。
+ */
+function simulatedSection(
+  fallbackProvenance: Record<string, unknown> | null,
+): Record<string, unknown> {
+  return {
+    note: "受控故障演练：故意让腾讯失败并固定时钟 2026-07-25T08:00:00Z，验证新浪整段兜底与 provenance 落库；该段不是本次真实联网结果。",
+    fallback: fallbackProvenance,
+  };
+}
+
+function writeSmokeArtifact(artifact: Record<string, unknown>): void {
+  const artifactDirectory = join(process.cwd(), "artifacts");
+  mkdirSync(artifactDirectory, { recursive: true });
+  writeFileSync(
+    join(artifactDirectory, "market-data-smoke.json"),
+    JSON.stringify(artifact, null, 2),
+    "utf8",
+  );
+}
 
 const RUN_SMOKE = process.env["RUN_MARKET_SMOKE"] === "1";
 const START_DATE = "2026-07-20";
@@ -39,7 +65,15 @@ describe.skipIf(!RUN_SMOKE)("真实行情受控联网冒烟", () => {
   it(
     "验证目录、行情、公司行动、停复牌主备路由及来源落库",
     async () => {
+      const executedAt = new Date().toISOString();
       const checks: Array<Record<string, unknown>> = [];
+      let catalogSummary: Record<string, unknown> | null = null;
+      let sourceHealthSummary: Record<string, unknown> | null = null;
+      let fallbackProvenance: Record<string, unknown> | null = null;
+      let persistence: "passed" | "skipped" = "skipped";
+      // 失败也要落盘：一次失败的联网验证必须留下机器可读记录，
+      // 否则只能靠散文描述"某天 smoke 挂了"。
+      try {
       const etfUniverse = await fetchDomesticEtfUniverse();
       expect(etfUniverse.rows.length).toBeGreaterThanOrEqual(1_000);
       expect(etfUniverse.rows).toEqual(
@@ -54,6 +88,17 @@ describe.skipIf(!RUN_SMOKE)("真实行情受控联网冒烟", () => {
           }),
         ]),
       );
+      catalogSummary = {
+        etfCount: etfUniverse.rows.length,
+        verifiedSymbols: ["510300", "159915"],
+        provenance: {
+          source: etfUniverse.source,
+          primarySource: etfUniverse.primarySource,
+          fallbackUsed: etfUniverse.fallbackUsed,
+          fallbackReason: etfUniverse.fallbackReason,
+          fetchedAt: etfUniverse.fetchedAt,
+        },
+      };
       for (const marketCase of CASES) {
         const priceRowsBySource = new Map<string, PricePoint[]>();
         const barRowsBySource = new Map<string, AdjustedBar[]>();
@@ -237,8 +282,23 @@ describe.skipIf(!RUN_SMOKE)("真实行情受控联网冒烟", () => {
         fallbackUsed: true,
         dataCutoff: END_DATE,
       });
+      fallbackProvenance = { ...fallback.provenance };
 
-      const currentCompletedDate = latestWeekdayCandidate(new Date());
+      // 用官方交易日历推导"最近一个已完成收盘的交易日"：周末、法定假日和
+      // 盘中运行都不再让 smoke 因为日期断言失败。
+      const recentTradingDates = expectedTradingDatesInRange(
+        addDays(currentMarketDate(), -40),
+        currentMarketDate(),
+      );
+      const currentCompletedDate = latestCompletedTradingDate(
+        new Date(),
+        recentTradingDates,
+      );
+      if (!currentCompletedDate) {
+        throw new Error(
+          "当前年度缺少官方交易日历，无法确认最近已完成交易日；先补齐年度日历再运行 smoke",
+        );
+      }
       const currentPrices = await fetchWithProviderFallback<PricePoint>(
         "prices",
         "600036",
@@ -258,6 +318,7 @@ describe.skipIf(!RUN_SMOKE)("真实行情受控联网冒烟", () => {
       });
 
       const sourceHealth = await checkDataSourceHealth();
+      sourceHealthSummary = { ...sourceHealth };
       if (sourceHealth.status !== "available") {
         const failures = sourceHealth.items
           .filter((item) => item.status !== "available")
@@ -424,40 +485,42 @@ describe.skipIf(!RUN_SMOKE)("真实行情受控联网冒烟", () => {
           dataCutoff: END_DATE,
           resultStatus: "data",
         });
+        persistence = "passed";
       } finally {
         database.close();
         rmSync(databasePath, { force: true });
       }
 
-      const artifactDirectory = join(process.cwd(), "artifacts");
-      mkdirSync(artifactDirectory, { recursive: true });
-      writeFileSync(
-        join(artifactDirectory, "market-data-smoke.json"),
-        JSON.stringify(
-          {
-            executedAt: new Date().toISOString(),
-            requestRange: { startDate: START_DATE, endDate: END_DATE },
-            instrumentCatalog: {
-              etfCount: etfUniverse.rows.length,
-              verifiedSymbols: ["510300", "159915"],
-              provenance: {
-                source: etfUniverse.source,
-                primarySource: etfUniverse.primarySource,
-                fallbackUsed: etfUniverse.fallbackUsed,
-                fallbackReason: etfUniverse.fallbackReason,
-                fetchedAt: etfUniverse.fetchedAt,
-              },
-            },
+      } catch (error) {
+        writeSmokeArtifact({
+          executedAt,
+          status: "failed",
+          requestRange: { startDate: START_DATE, endDate: END_DATE },
+          observed: {
+            instrumentCatalog: catalogSummary,
             checks,
-            sourceHealth,
-            fallback: fallback.provenance,
-            persistence: "passed",
+            sourceHealth: sourceHealthSummary,
+            persistence,
           },
-          null,
-          2,
-        ),
-        "utf8",
-      );
+          simulated: simulatedSection(fallbackProvenance),
+          error: {
+            message: error instanceof Error ? error.message : String(error),
+          },
+        });
+        throw error;
+      }
+      writeSmokeArtifact({
+        executedAt,
+        status: "passed",
+        requestRange: { startDate: START_DATE, endDate: END_DATE },
+        observed: {
+          instrumentCatalog: catalogSummary,
+          checks,
+          sourceHealth: sourceHealthSummary,
+          persistence,
+        },
+        simulated: simulatedSection(fallbackProvenance),
+      });
     },
     180_000,
   );
