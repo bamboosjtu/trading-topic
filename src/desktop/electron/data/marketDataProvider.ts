@@ -108,7 +108,7 @@ function assertDates(
   let previous = "";
   for (const row of rows) {
     if (!validDate(row.date)) throw new Error(`${label}包含非法交易日期`);
-    // P2-2：拒绝已确认的法定休市日（含周末和官方公告休市），
+    // 拒绝已确认的法定休市日（含周末和官方公告休市），
     // 避免供应商错误返回工作日休市日期时被当成交易日接受。
     if (isConfirmedMarketClosureDate(row.date)) {
       throw new Error(`${label}把非交易日 ${row.date} 标记为交易日`);
@@ -125,7 +125,7 @@ function assertDates(
 }
 
 /**
- * P1-1：在拥有正式日历的年度中逐交易日核对行情完整性。
+ * 在拥有正式日历的年度中逐交易日核对行情完整性。
  *
  * 检查范围覆盖请求区间 [startDate, endDate]，而非仅 [firstDate, lastDate]。
  * 已有正式日历年度内缺少的预期交易日升级为 error，严格回测必须阻断。
@@ -136,7 +136,7 @@ function assertDates(
  *
  * 没有正式日历的区间仍检查极端截断，仅生成 warning。
  *
- * P1-1 修订：上市日期 listingDate 用于区分"新上市证券的预期前置缺口"与
+ * 上市日期 listingDate 用于区分"新上市证券的预期前置缺口"与
  * "接口截断"。
  * - 提供 listingDate 且晚于 startDate：仅检查 [listingDate, endDate] 完整性。
  *   若首条行情等于或早于 listingDate，前置缺口属于未上市期，不生成 error。
@@ -144,7 +144,7 @@ function assertDates(
  * - 未提供 listingDate：不能排除"接口未返回上市前的预期间隔"，故
  *   不生成头部截断 error；仅检查 [firstRowDate, lastRowDate] 内部缺口。
  *
- * P1 修订（停复牌证据）：增加 interruptions 参数。已确认停牌/退市/未上市的
+ * 停复牌证据：增加 interruptions 参数。已确认停牌/退市/未上市的
  * 日期属于"交易所开市但该证券不交易"，应从"预期行情日"中排除，不应升级为
  * error。这是证券级证据，与交易所级休市日历（isConfirmedMarketClosureDate）
  * 互补，但不互相替代。
@@ -162,7 +162,7 @@ function detectDateCompletenessIssues(
   const effectiveStartDate =
     listingDate && listingDate > startDate ? listingDate : startDate;
   const expected = expectedTradingDatesInRange(effectiveStartDate, endDate);
-  // P1：把证券级停复牌证据展开为日期集合，从"预期行情日"中排除。
+  // 把证券级停复牌证据展开为日期集合，从"预期行情日"中排除。
   // 这样"交易所开市 + 证券停牌"的合法缺口不会误判为行情问题。
   const interruptionDates = expandInterruptionDates(interruptions);
   if (!expected.length) {
@@ -199,7 +199,7 @@ function detectDateCompletenessIssues(
       : [],
   );
 
-  // P1-1 修订：只有在拥有 listingDate 这一独立证据时才能判定头部截断。
+  // 只有在拥有 listingDate 这一独立证据时才能判定头部截断。
   // 没有 listingDate 时，头部缺口可能是新上市证券的预期前置缺口，
   // 不能贸然升级为 error。
   if (listingDate && headMissing.length) {
@@ -212,7 +212,7 @@ function detectDateCompletenessIssues(
       });
     }
   }
-  // P1-5：合并连续缺口日期为区间消息。
+  // 合并连续缺口日期为区间消息。
   // 旧实现逐日生成 error，10 天停牌会产生 10 条同质 error，淹没真正需要
   // 关注的独立缺口。现在按"在 expected 交易日序列中相邻"分组：相邻的
   // 缺失日合并为一条带起止区间和数量的 error；孤立缺失日仍单独成条。
@@ -436,7 +436,7 @@ export async function fetchWithProviderFallback<T extends { date: string }>(
         );
       }
     }
-    // P2-1：在正式日历年度内逐交易日核对完整性，产出结构化 gap issue。
+    // 在正式日历年度内逐交易日核对完整性，产出结构化 gap issue。
     const dateIssues = detectDateCompletenessIssues(
       completed,
       label,
@@ -474,17 +474,17 @@ export async function fetchWithProviderFallback<T extends { date: string }>(
    * 两源共同缺口分类：当腾讯和新浪都缺少相同日期，且缺口前后两源都有
    * 正常行情（不是头部或尾部截断）时，保留 error 并标记为共同缺口。
    *
-   * P1-1 严格化：旧实现只检查 issue.date（区间起始日），无法证明另一个
+   * 严格化：旧实现只检查 issue.date（区间起始日），无法证明另一个
    * 来源也缺少整个区间。现在使用 missingDates 精确计算交集：
    * - 整个缺口区间的日期都属于两源共同缺失 → 标记共同缺口 error
    * - 只有部分日期属于共同缺失 → 拆分为共同缺口 error 与单源缺口 error
    * - 仅对 type === "gap" 执行共同缺口归类，invalid_ohlcv/invalid_date/duplicate 不受影响
    *
-   * P2-2：共同缺口 issue 携带 classification: "cross_provider_common_gap"，
+   * 共同缺口 issue 携带 classification: "cross_provider_common_gap"，
    * 单源缺口携带 classification: "single_provider_gap"，
    * 业务状态判断不再依赖中文文案。
    *
-   * P2-3：部分重合日期经求交后可能变为非连续序列，输出前按原始
+   * 部分重合日期经求交后可能变为非连续序列，输出前按原始
    * missingDates 中的相邻性再次分组为连续子区间，避免歧义。
    *
    * 处理原则：
@@ -523,7 +523,7 @@ export async function fetchWithProviderFallback<T extends { date: string }>(
 
     /**
      * 将日期序列按"原始 missingDates 中的相邻性"分组为连续子区间。
-     * P2-3：求交后 commonMissing 可能变为非连续，需再次分组避免歧义。
+     * 求交后 commonMissing 可能变为非连续，需再次分组避免歧义。
      */
     const groupConsecutiveRuns = <
       T extends { date: string; kind: "common" | "only_selected" },
@@ -559,7 +559,7 @@ export async function fetchWithProviderFallback<T extends { date: string }>(
         date,
         kind: classifyDate(date),
       }));
-      // P2-3：按连续同类分组
+      // 按连续同类分组
       const runs = groupConsecutiveRuns(classified);
 
       for (const run of runs) {
@@ -610,7 +610,7 @@ export async function fetchWithProviderFallback<T extends { date: string }>(
   let primaryIssueMessage: string | null = null;
   try {
     primaryCandidate = await evaluate(primary, "腾讯");
-    // P1-1：主源存在 error 级别问题（头部截断、内部缺口）时不能直接接受，
+    // 主源存在 error 级别问题（头部截断、内部缺口）时不能直接接受，
     // 必须请求备用源尝试获取更完整的数据。
     if (
       primaryCandidate.rows.length &&
@@ -715,7 +715,7 @@ export async function fetchWithProviderFallback<T extends { date: string }>(
     };
   }
 
-  // P1-1：两个来源都未被直接接受时（均有 error 或尾部不完整），
+  // 两个来源都未被直接接受时（均有 error 或尾部不完整），
   // 选择行情行数更多（截断更少）的候选。保留实际 tailStatus：
   // 头部截断但尾部完整时保持 "complete"，error 问题负责阻断回测。
   const bestCandidates = [
@@ -757,7 +757,7 @@ export async function fetchWithProviderFallback<T extends { date: string }>(
           otherCandidate.rows,
         )
       : issues;
-    // P1-1：保留候选的实际 tailStatus。头部截断但尾部完整时为 "complete"，
+    // 保留候选的实际 tailStatus。头部截断但尾部完整时为 "complete"，
     // error 问题负责阻断回测；尾部不完整时为 "incomplete"。
     const tailStatus: MarketTailStatus = selected.candidate.tailStatus;
     return {

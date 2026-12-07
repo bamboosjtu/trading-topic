@@ -209,7 +209,7 @@ function assertBacktestResult(
     assertFiniteRecord(metric[key], `指标 ${key}`);
   }
   assertFiniteRecord(metric.xirr, "指标 xirr", true);
-  // P1-2：回撤日期字段按指标状态进行条件校验。
+  // 回撤日期字段按指标状态进行条件校验。
   // - maxDrawdown < 0：peakDate、troughDate 必须是合法日期
   // - maxDrawdown === 0：peakDate、troughDate 必须为 null
   // - 存在最长回撤阶段：start、end 必须是合法日期
@@ -243,7 +243,7 @@ function assertBacktestResult(
     // maxDrawdown > 0 视为非法：领域定义中回撤始终 <= 0。
     throw new Error("备份回测 maxDrawdown 必须为非正数");
   }
-  // P1-2：longestDrawdownStart 与 longestDrawdownEnd 必须同时为空或同时非空。
+  // longestDrawdownStart 与 longestDrawdownEnd 必须同时为空或同时非空。
   const hasStart = metric.longestDrawdownStart !== null;
   const hasEnd = metric.longestDrawdownEnd !== null;
   if (hasStart !== hasEnd) {
@@ -268,7 +268,7 @@ function assertBacktestResult(
   ) {
     throw new Error("备份回测结果明细结构非法");
   }
-  // P2-3：实际成功的回测必然包含价格序列与权益曲线；
+  // 实际成功的回测必然包含价格序列与权益曲线；
   // 缺失二者之一的备份视为不完整，拒绝恢复。
   if (result.priceSeries.length === 0) {
     throw new Error("备份回测价格序列为空，无法恢复成功回测");
@@ -368,7 +368,7 @@ function assertBacktestResult(
       throw new Error("备份回测来源信息非法");
     }
   }
-  // P2-3：核心财务恒等式校验，防止手工修改但结构合法的备份恢复出矛盾结果。
+  // 核心财务恒等式校验，防止手工修改但结构合法的备份恢复出矛盾结果。
   // 1. totalPnl = endingAsset - totalContribution（允许 0.01 舍入误差）
   const expectedPnl =
     metric.endingAsset - metric.totalContribution;
@@ -440,7 +440,7 @@ function assertBacktestExperiments(
     }
     for (const result of experiment.results) {
       assertBacktestResult(result, experiment);
-      // P2-3：dataCutoff 与回测证据一致——回测实际截止日不能晚于试验数据截止日。
+      // dataCutoff 与回测证据一致——回测实际截止日不能晚于试验数据截止日。
       if (result.actualEndDate > experiment.dataCutoff) {
         throw new Error(
           `备份回测 actualEndDate(${result.actualEndDate}) 晚于试验 dataCutoff(${experiment.dataCutoff})`,
@@ -546,7 +546,7 @@ function assertMarketSnapshots(backup: BackupPayload): void {
           !validDate(row.data_cutoff) ||
           row.data_cutoff < row.requested_from ||
           row.data_cutoff > row.requested_through)) ||
-      // P1-3：partial 表示请求范围内存在 error 级别问题，prices 仍保存。
+      // partial 表示请求范围内存在 error 级别问题，prices 仍保存。
       // partial 必须有价格行、有 data_cutoff、不能有 empty_evidence。
       (row.result_status === "partial" &&
         (row.empty_evidence !== null ||
@@ -557,7 +557,7 @@ function assertMarketSnapshots(backup: BackupPayload): void {
     ) {
       throw new Error("备份包含非法行情覆盖记录");
     }
-    // P2-1：issues_json 字段校验。
+    // issues_json 字段校验。
     // - 非 partial 覆盖必须为 null；
     // - partial 覆盖必须为合法 JSON 数组，元素结构符合 MarketDataIssue。
     if (row.result_status !== "partial" && row.issues_json !== null) {
@@ -608,7 +608,7 @@ function assertMarketSnapshots(backup: BackupPayload): void {
     ) {
       throw new Error("备份行情覆盖与价格行不一致");
     }
-    // P2-2：逐行校验价格行 trade_date 必须位于覆盖请求区间内。
+    // 逐行校验价格行 trade_date 必须位于覆盖请求区间内。
     // 防止手工修改的备份包含早于 requested_from 或晚于 requested_through 的价格行。
     for (const price of matching) {
       if (

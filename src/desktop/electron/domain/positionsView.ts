@@ -351,7 +351,7 @@ function investmentXirr(
 }
 
 /**
- * P1-3：将持久化覆盖损伤应用到持仓读模型。
+ * 将持久化覆盖损伤应用到持仓读模型。
  *
  * 复用 dailyAttribution 的 buildCoverageImpairments + applyCoverageImpairments，
  * 使 partial 覆盖不仅改变质量状态，还使受影响日期的收益指标失效。
@@ -377,7 +377,7 @@ export function buildPositionsOverview(
   const currentPositions = [...state.positions.entries()].filter(
     ([, position]) => position.quantity > 1e-8,
   );
-  // P1-3：在 positions map 之前计算覆盖损伤并应用到日度序列，
+  // 在 positions map 之前计算覆盖损伤并应用到日度序列，
   // 使 periodPerformance 和 dayPnl 都能反映 partial 覆盖造成的缺失。
   const heldSymbolsForImpairment = new Set(
     currentPositions.map(([symbol]) => symbol),
@@ -429,7 +429,7 @@ export function buildPositionsOverview(
     const symbolPeriodPerformance = hasPostValuationFact
       ? emptyPeriodPerformance()
       : periodPerformance(impairedDaily, model.cutoff, symbol);
-    // P1-1/P1-4：当日盈亏直接读取估值截止日的归因金额。
+    // 当日盈亏直接读取估值截止日的归因金额。
     // 估值截止日之后存在新事实时，当日盈亏也必须为 null，
     // 与市值和区间表现使用同一估值边界。
     const dayContribution = impairedDaily
@@ -512,7 +512,7 @@ export function buildPositionsOverview(
     model.cutoff ?? lastFactDate,
     marketValue,
   );
-  // P1-3：覆盖损伤已在上文计算并应用到 impairedDaily，
+  // 覆盖损伤已在上文计算并应用到 impairedDaily，
   // 这里仅将结构化问题转为字符串传给 qualityFor。
   const partialCoverageIssues = coverageIssueStrings(impairments);
   return {

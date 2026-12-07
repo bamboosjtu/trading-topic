@@ -181,7 +181,7 @@ export function TradesPage() {
   const discoverMutation = useMutation({
     mutationFn: () => api.discoverPendingDividends(),
     onSuccess: (result) => {
-      // P2：完整披露已检查/失败/新增，避免"全部静默失败 → 发现 0 个"的误导。
+      // 完整披露已检查/失败/新增，避免"全部静默失败 → 发现 0 个"的误导。
       const parts: string[] = [
         `已检查 ${result.checked} 个标的`,
         `新增 ${result.discovered} 条分红候选`,
@@ -262,7 +262,7 @@ export function TradesPage() {
   };
   const submitConfirm = () => {
     if (!confirmState) return;
-    // P1：候选未公告到账日时必须由用户填写 actualPaymentDate，否则后端会拒绝。
+    // 候选未公告到账日时必须由用户填写 actualPaymentDate，否则后端会拒绝。
     if (!confirmState.actualPaymentDate) {
       message.error("请填写实际到账日；候选未公告到账日，不能默认用除权日代替");
       return;

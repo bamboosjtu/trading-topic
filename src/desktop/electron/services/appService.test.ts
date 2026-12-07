@@ -1067,7 +1067,7 @@ describe("AppService 回测试验", () => {
   });
 
   /**
-   * P0 回归：fetchMarketPrices 包装层曾遗漏 officialCalendarYears 与
+   * fetchMarketPrices 包装层曾遗漏 officialCalendarYears 与
    * uncoveredCalendarYears 字段转发，导致服务层永远读到空数组，最终错误
    * 标记为 strict。本测试验证全链路：mock 返回未覆盖年份 2016-2023 时，
    * 回测结果必须为 research（仅日历覆盖不完整，未触发真实行情异常）
@@ -1174,7 +1174,7 @@ describe("AppService 回测试验", () => {
   });
 
   /**
-   * P0 回归对照：当请求区间只覆盖正式日历年份（2024-2026）且无任何 issues 时，
+   * 当请求区间只覆盖正式日历年份（2024-2026）且无任何 issues 时，
    * 回测结果必须为 strict，reasons 为空数组。
    */
   it("只覆盖正式日历年份且无 issues 时结果为 strict", async () => {
@@ -1851,7 +1851,7 @@ describe("AppService 行情覆盖质量", () => {
     });
 
     const result = await service.refreshPositionsMarket();
-    // P1-2：tailStatus 只取决于最新交易日是否有价格，不因内部坏行降级。
+    // tailStatus 只取决于最新交易日是否有价格，不因内部坏行降级。
     expect(result.tailStatus).toBe("complete");
     expect(result.actualCutoff).toBe("2026-07-31");
     // 但质量仍为 partial，因为存在 error 级别问题。
@@ -1958,7 +1958,7 @@ describe("AppService partial 覆盖完整区间替换", () => {
 
     await service.getIncomeCalendar({ month: "2026-07", scope: "all" });
 
-    // P0：前缀价格 07-01、07-14 在替换后仍存在。
+    // 前缀价格 07-01、07-14 在替换后仍存在。
     const dates = database.listLiveMarketPrices(["601398"]).map((p) => p.date);
     expect(dates).toContain("2026-07-01");
     expect(dates).toContain("2026-07-14");
@@ -1995,7 +1995,7 @@ describe("AppService partial 覆盖完整区间替换", () => {
 
     await service.getIncomeCalendar({ month: "2026-07", scope: "all" });
 
-    // P1-1：错误在 requestedFrom 当天也应重试完整区间。
+    // 错误在 requestedFrom 当天也应重试完整区间。
     const calls = vi.mocked(fetchUnadjustedPrices).mock.calls.filter(
       (call) => call[0] === "601398",
     );
@@ -2195,10 +2195,10 @@ describe("AppService 分红候选确认与发现", () => {
       actualPaymentDate: "2026-07-20",
     });
 
-    // P1：业务日期应为实际到账日，而非除权日
+    // 业务日期应为实际到账日，而非除权日
     expect(result.businessDate).toBe("2026-07-20");
     expect(result.type).toBe("dividend");
-    // P1：候选状态在同一事务中更新为 confirmed
+    // 候选状态在同一事务中更新为 confirmed
     const pending = database.getPendingDividend("pending-1");
     expect(pending?.status).toBe("confirmed");
     expect(pending?.linkedEntryId).toBe(result.id);

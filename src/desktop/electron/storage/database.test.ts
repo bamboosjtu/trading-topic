@@ -77,7 +77,7 @@ function result(
       endingCash: 0,
     },
     transactions: [],
-    // P2-3：备份校验要求 priceSeries / equityCurve 非空，
+    // 备份校验要求 priceSeries / equityCurve 非空，
     // 且首尾日期与 actualStartDate / actualEndDate 一致。
     equityCurve: [
       { date: "2023-07-24", asset: 3000, contribution: 3000, returnRate: 0, drawdown: 0 },
@@ -271,7 +271,7 @@ describe("LocalDatabase", () => {
   });
 
   /**
-   * P1-2 验收：无回撤的合法回测备份必须能成功往返。
+   * 无回撤的合法回测备份必须能成功往返。
    * 覆盖四种场景：单交易日、单调上涨、有回撤且已恢复、有回撤且截至期末未恢复。
    * 每个场景执行 exportBackup → validateBackup → restoreBackup 后结果完全一致。
    */
@@ -309,7 +309,7 @@ describe("LocalDatabase", () => {
       strategyKey: `601398|3|3000|1|ex_date|${BACKTEST_CALIBER_VERSION}`,
       metrics: overrides.metrics,
       transactions: [],
-      // P2-3：备份校验要求 equityCurve 非空，且首尾日期与 actualStartDate/actualEndDate 一致。
+      // 备份校验要求 equityCurve 非空，且首尾日期与 actualStartDate/actualEndDate 一致。
       equityCurve: [
         { date: overrides.actualStartDate, asset: overrides.metrics.endingAsset, contribution: overrides.metrics.totalContribution, returnRate: overrides.metrics.totalPnl / overrides.metrics.totalContribution, drawdown: overrides.metrics.maxDrawdown },
         ...(overrides.actualStartDate !== overrides.actualEndDate
@@ -543,7 +543,7 @@ describe("LocalDatabase", () => {
   });
 
   /**
-   * P2-3 验收：备份校验必须验证核心财务恒等式，拒绝手工修改但结构合法的备份。
+   * 备份校验必须验证核心财务恒等式，拒绝手工修改但结构合法的备份。
    */
   it("备份校验拒绝违反财务恒等式的手工修改", async () => {
     const directory = mkdtempSync(
@@ -568,7 +568,7 @@ describe("LocalDatabase", () => {
       validateBackup(tamperedPnl, version, fingerprint),
     ).toThrow("备份回测财务恒等式不成立");
 
-    // 2. actualEndDate > experiment.dataCutoff（P2-3 dataCutoff 一致性校验）
+    // 2. actualEndDate > experiment.dataCutoff（dataCutoff 一致性校验）
     const tamperedCutoff = structuredClone(valid);
     const exp = tamperedCutoff.backtestExperiments[0];
     exp.dataCutoff = "2020-01-01";
@@ -739,7 +739,7 @@ describe("LocalDatabase", () => {
     expect(restoredCoverage.issues?.[0]?.date).toBe("2026-07-15");
     expect(restoredCoverage.issues?.[0]?.type).toBe("invalid_ohlcv");
 
-    // P2-2：手工修改价格行日期到请求区间外，校验应拒绝。
+    // 手工修改价格行日期到请求区间外，校验应拒绝。
     const outOfRangeBackup = structuredClone(validated);
     outOfRangeBackup.liveMarketPrices[0]!.trade_date = "2026-06-30";
     // 同时修改 data_cutoff 以避免其他校验失败
@@ -752,7 +752,7 @@ describe("LocalDatabase", () => {
       ),
     ).toThrow("超出覆盖请求区间");
 
-    // P2-1：partial 覆盖缺少 issues_json 时应拒绝。
+    // partial 覆盖缺少 issues_json 时应拒绝。
     const missingIssuesBackup = structuredClone(validated);
     missingIssuesBackup.liveMarketCoverage[0]!.issues_json = null;
     expect(() =>
@@ -763,7 +763,7 @@ describe("LocalDatabase", () => {
       ),
     ).toThrow("缺少 issues_json 详情");
 
-    // P2-1：非 partial 覆盖包含 issues_json 时应拒绝。
+    // 非 partial 覆盖包含 issues_json 时应拒绝。
     const nonPartialWithIssuesBackup = structuredClone(validated);
     nonPartialWithIssuesBackup.liveMarketCoverage[0]!.result_status = "data";
     nonPartialWithIssuesBackup.liveMarketCoverage[0]!.issues_json =

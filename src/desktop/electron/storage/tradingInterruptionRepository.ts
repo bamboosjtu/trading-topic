@@ -268,7 +268,7 @@ export function replaceTradingInterruptionsInRangeBySourcesAtomically(
 /**
  * 原子替换指定 symbol + source 的全部停复牌证据。
  *
- * P1-2：自动获取流程必须使用本函数，而不是先 delete 再 insert 的两步操作。
+ * 自动获取流程必须使用本函数，而不是先 delete 再 insert 的两步操作。
  * 旧实现"先删除再写入"会在解析失败、网络抖动等情况下删除已有证据却不写入
  * 新数据，让一个原本可运行的历史回测在刷新后突然失败。
  *

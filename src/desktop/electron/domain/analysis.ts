@@ -279,7 +279,7 @@ export function simulateBacktest(
       });
     }
 
-    // P1-3：按 dividendTiming 选择到账日索引。现金分红到账后立即用分红池
+    // 按 dividendTiming 选择到账日索引。现金分红到账后立即用分红池
     // 全额回购原标的；R1 允许零碎股，因此分红不会因交易单位门槛长期滞留现金。
     for (const event of activeDividends.get(row.date) ?? []) {
       const entitledShares =

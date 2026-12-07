@@ -188,7 +188,7 @@ export function updatePendingDividendStatus(
 }
 
 /**
- * P1：原子地确认待确认分红。
+ * 原子地确认待确认分红。
  *
  * 把"插入 dividend 流水 + 更新 pending_dividends 状态"
  * 放进同一个 SQLite 事务。任一步失败时整体回滚，避免出现

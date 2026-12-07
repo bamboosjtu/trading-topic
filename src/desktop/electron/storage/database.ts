@@ -360,7 +360,7 @@ export class LocalDatabase {
   }
 
   /**
-   * P1：原子地确认待确认分红。
+   * 原子地确认待确认分红。
    * 把插入 dividend 流水和更新 pending_dividends 状态放进同一事务，
    * 任一步失败时整体回滚。
    */
@@ -387,12 +387,12 @@ export class LocalDatabase {
     insertPendingDividendsFrom(this.database, candidates);
   }
 
-  /** P1：列出全部证券级停复牌证据。 */
+  /** 列出全部证券级停复牌证据。 */
   listTradingInterruptions(): SecurityTradingInterruption[] {
     return listTradingInterruptionsFrom(this.database);
   }
 
-  /** P1：列出指定 symbol 的全部停复牌证据。 */
+  /** 列出指定 symbol 的全部停复牌证据。 */
   listTradingInterruptionsBySymbol(
     symbol: string,
   ): SecurityTradingInterruption[] {
@@ -400,7 +400,7 @@ export class LocalDatabase {
   }
 
   /**
-   * P1：列出与 [startDate, endDate] 区间有交集的停复牌证据。
+   * 列出与 [startDate, endDate] 区间有交集的停复牌证据。
    *
    * 行情完整性检查在按请求区间裁剪证据时使用，避免把无关历史停牌
    * 也展开成日期集合。
@@ -418,12 +418,12 @@ export class LocalDatabase {
     );
   }
 
-  /** P1：写入停复牌证据。 */
+  /** 写入停复牌证据。 */
   insertTradingInterruption(interruption: SecurityTradingInterruption): void {
     insertTradingInterruptionFrom(this.database, interruption);
   }
 
-  /** P1：批量写入停复牌证据。 */
+  /** 批量写入停复牌证据。 */
   insertTradingInterruptions(
     interruptions: readonly SecurityTradingInterruption[],
   ): void {
@@ -435,7 +435,7 @@ export class LocalDatabase {
     deleteAllTradingInterruptionsFrom(this.database);
   }
 
-  /** P1：按主键删除单条停复牌证据。 */
+  /** 按主键删除单条停复牌证据。 */
   deleteTradingInterruption(params: {
     symbol: string;
     startDate: string;
@@ -458,7 +458,7 @@ export class LocalDatabase {
   }
 
   /**
-   * P1-2：原子替换指定 symbol + source 的全部停复牌证据。
+   * 原子替换指定 symbol + source 的全部停复牌证据。
    *
    * 自动获取流程必须使用本方法，而不是先 delete 再 insert 的两步操作，
    * 避免在解析失败或网络抖动时删除已有证据却不写入新数据。

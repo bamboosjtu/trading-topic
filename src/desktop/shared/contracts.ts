@@ -807,14 +807,14 @@ export interface MarketDataCacheEntry {
   requestedFrom?: string;
   requestedThrough?: string;
   /**
-   * P1-3：标记本次覆盖的完整性状态。
+   * 标记本次覆盖的完整性状态。
    * - `partial`：请求范围内存在 error 级别行情问题，prices 仍保存但覆盖不确认完整，
    *   `missingLivePriceRanges` 会重新请求该区间。
    * 省略时由 `saveLiveMarketPriceSnapshots` 根据是否有价格推导为 `data` / `empty`。
    */
   resultStatus?: "data" | "empty" | "partial";
   /**
-   * P2-1：partial 覆盖的 error 级别问题列表，持久化为 `issues_json`。
+   * partial 覆盖的 error 级别问题列表，持久化为 `issues_json`。
    * 用于解释 partial 原因、计算 `confirmedCoverageThrough`（首个错误日期前）和审计。
    */
   issues?: MarketDataIssue[];
@@ -847,12 +847,12 @@ export interface StoredMarketCoverage {
   adjustment: "none" | "qfq";
   emptyEvidence?: "exchange_calendar" | "outside_listing";
   /**
-   * P1-3：`partial` 表示请求范围内存在 error 级别行情问题，
+   * `partial` 表示请求范围内存在 error 级别行情问题，
    * prices 已保存但覆盖不确认完整，`missingLivePriceRanges` 会重新请求。
    */
   resultStatus: "data" | "empty" | "partial";
   /**
-   * P2-1：partial 覆盖的 error 级别问题列表（从 `issues_json` 反序列化）。
+   * partial 覆盖的 error 级别问题列表（从 `issues_json` 反序列化）。
    * 用于解释 partial 原因和计算 `confirmedCoverageThrough`（首个错误日期前）。
    */
   issues?: MarketDataIssue[];
@@ -904,7 +904,7 @@ export interface BackupPayload {
     adjustment: "none" | "qfq";
     empty_evidence: "exchange_calendar" | "outside_listing" | null;
     result_status: "data" | "empty" | "partial";
-    /** P2-1：partial 覆盖的 error 级别问题 JSON；非 partial 时为 null。 */
+    /** partial 覆盖的 error 级别问题 JSON；非 partial 时为 null。 */
     issues_json: string | null;
   }>;
   corporateActions: Array<{
@@ -916,7 +916,7 @@ export interface BackupPayload {
   stockUniverse: StoredStockInfo[];
   backtestWorkspace: BacktestWorkspaceState | null;
   pendingDividends: PendingDividend[];
-  /** P1：证券级停复牌证据（手工录入或外部数据源导入）。 */
+  /** 证券级停复牌证据（手工录入或外部数据源导入）。 */
   tradingInterruptions: SecurityTradingInterruption[];
 }
 
@@ -1023,17 +1023,17 @@ export interface DesktopApi {
     input: ConfirmPendingDividendInput,
   ): Promise<LedgerEntry>;
   ignorePendingDividend(id: string): Promise<void>;
-  /** P1：列出全部证券级停复牌证据，可选按 symbol 过滤。 */
+  /** 列出全部证券级停复牌证据，可选按 symbol 过滤。 */
   listTradingInterruptions(
     symbol?: string,
   ): Promise<SecurityTradingInterruptionView[]>;
-  /** P1：手工录入停复牌证据（如公告披露的临时停牌）。 */
+  /** 手工录入停复牌证据（如公告披露的临时停牌）。 */
   addTradingInterruption(
     input: Omit<SecurityTradingInterruption, "fetchedAt"> & {
       fetchedAt?: string;
     },
   ): Promise<SecurityTradingInterruption>;
-  /** P1：删除停复牌证据（用于纠正错误录入）。 */
+  /** 删除停复牌证据（用于纠正错误录入）。 */
   deleteTradingInterruption(input: {
     symbol: string;
     startDate: string;

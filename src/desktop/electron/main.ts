@@ -40,7 +40,7 @@ import { LocalDatabase } from "./storage/database";
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PROJECT_ROOT = app.isPackaged ? process.resourcesPath : process.cwd();
 const DEV_USER_DATA_DIR = resolve(PROJECT_ROOT, ".userData");
-// P2-5：备份恢复文件大小上限降到 64 MiB，更符合 R1 阶段数据量。
+// 备份恢复文件大小上限降到 64 MiB，更符合 R1 阶段数据量。
 // JSON 解析和领域校验在 worker 线程完成，避免冻结主进程。
 const BACKUP_RESTORE_MAX_BYTES = 64 * 1024 * 1024;
 
@@ -102,7 +102,7 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
-  // P1-2：拦截当前窗口导航。桌面应用为 SPA，不允许窗口内导航到外部页面，
+  // 拦截当前窗口导航。桌面应用为 SPA，不允许窗口内导航到外部页面，
   // 避免 preload 向被注入的远程页面暴露 window.desktop。
   win.webContents.on("will-navigate", (event, url) => {
     if (!isTrustedAppUrl(url)) event.preventDefault();
@@ -114,7 +114,7 @@ function createWindow(): void {
 }
 
 /**
- * P1-2 / P2：判断 URL 是否为可信的应用页面。
+ * 判断 URL 是否为可信的应用页面。
  *
  * 开发模式：严格校验 origin + pathname 前缀，不允许 startsWith 绕过。
  * 打包模式：只允许 file: 协议下精确匹配 renderer/index.html，
@@ -144,7 +144,7 @@ function isTrustedAppUrl(url: string): boolean {
 }
 
 /**
- * P1-2 / P2：校验 IPC 消息来源，拒绝不可信页面或子 Frame 调用特权接口。
+ * 校验 IPC 消息来源，拒绝不可信页面或子 Frame 调用特权接口。
  */
 function assertTrustedSender(event: Electron.IpcMainInvokeEvent): void {
   if (
@@ -380,7 +380,7 @@ function registerIpc(): void {
     });
     const filePath = selected.filePaths[0];
     if (selected.canceled || !filePath) return { cancelled: true };
-    // P2-5：使用异步文件读取，避免冻结主进程。
+    // 使用异步文件读取，避免冻结主进程。
     const fileStat = await stat(filePath);
     const fileSize = fileStat.size;
     if (fileSize > BACKUP_RESTORE_MAX_BYTES) {
@@ -409,16 +409,16 @@ function registerIpc(): void {
       app.getPath("userData"),
       `pre-restore-${timestamp()}.json`,
     );
-    // P2-5：安全备份使用异步写入。
+    // 安全备份使用异步写入。
     await writeFile(
       safetyBackupPath,
       JSON.stringify(database.exportBackup(), null, 2),
       "utf8",
     );
-    // P2-5：JSON 解析和领域校验在 worker 线程完成，避免冻结主进程。
+    // JSON 解析和领域校验在 worker 线程完成，避免冻结主进程。
     // 领域完整性校验在 storage 层之外完成，避免 storage→domain 反向依赖。
     // 校验失败时不会进入 restoreBackup，现有数据不被触碰。
-    // P2-4：补充 exit 兜底和超时，避免 worker 异常退出但未触发 message/error
+    // 补充 exit 兜底和超时，避免 worker 异常退出但未触发 message/error
     // 时 Promise 永远悬挂。
     const schemaVersion = database.getSchemaVersion();
     const schemaFingerprint = database.getSchemaFingerprint();
@@ -431,7 +431,7 @@ function registerIpc(): void {
           },
         );
         let settled = false;
-        // P2-4：timer 先声明，cleanup 通过闭包引用，避免 TDZ。
+        // timer 先声明，cleanup 通过闭包引用，避免 TDZ。
         let timer: NodeJS.Timeout | null = null;
         const cleanup = (reason: "done" | "error" | "exit" | "timeout") => {
           if (settled) return;
@@ -462,7 +462,7 @@ function registerIpc(): void {
           cleanup("error");
           rejectPromise(error);
         });
-        // P2-4：worker 异常退出但未触发 message/error 时，通过 exit 兜底拒绝。
+        // worker 异常退出但未触发 message/error 时，通过 exit 兜底拒绝。
         worker.on("exit", (code) => {
           if (settled) return;
           cleanup("exit");

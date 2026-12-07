@@ -1,0 +1,6 @@
+# 源码统一使用 LF，避免 Windows 编辑器写入 CRLF 导致整文件级 diff。
+# 历史提交里 contracts.ts 等文件曾混入 CRLF，已在本提交统一。
+src/desktop/**/*.ts text eol=lf
+src/desktop/**/*.tsx text eol=lf
+src/desktop/**/*.mjs text eol=lf
+src/desktop/**/*.json text eol=lf

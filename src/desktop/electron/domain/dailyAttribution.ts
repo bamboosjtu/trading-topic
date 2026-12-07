@@ -303,7 +303,7 @@ export function buildDailyAttribution(
 }
 
 /**
- * P1-3：结构化的覆盖损伤信息。
+ * 结构化的覆盖损伤信息。
  *
  * - `impairedDates`：有具体日期的 error，该日期的收益不可信。
  * - `impairedRanges`：无具体日期的 error，与查询区间相交的整个范围都不可信。
@@ -317,7 +317,7 @@ export interface CoverageImpairment {
 }
 
 /**
- * P1-2 + P1-3：从持久化覆盖记录中筛选与查询相关的损伤。
+ * 从持久化覆盖记录中筛选与查询相关的损伤。
  *
  * 过滤维度：
  * - 覆盖为 partial；
@@ -393,7 +393,7 @@ export function buildCoverageImpairments(
 }
 
 /**
- * P1-1：合并同一证券的多条覆盖损伤。
+ * 合并同一证券的多条覆盖损伤。
  *
  * 同一证券可能存在多条 partial 覆盖（如不同月份各自有坏行），
  * 直接构造 Map 会丢失前面的记录。合并时：
@@ -429,7 +429,7 @@ export function mergeImpairments(
 }
 
 /**
- * P1-3：将覆盖损伤应用到日度归因序列。
+ * 将覆盖损伤应用到日度归因序列。
  *
  * - 标记已有日期中受影响证券的 totalPnl/marketPricePnl/returnRate = null、isPartial = true；
  * - 日级 totalPnl 在任何贡献受损时也必须为 null，不再由子分量重新计算；
@@ -440,7 +440,7 @@ export function applyCoverageImpairments(
   impairments: readonly CoverageImpairment[],
 ): DailyAttribution[] {
   if (!impairments.length) return [...daily];
-  // P1-1：合并同一证券的多条覆盖损伤
+  // 合并同一证券的多条覆盖损伤
   const merged = mergeImpairments(impairments);
   const impairmentBySymbol = new Map(merged.map((imp) => [imp.symbol, imp]));
   const marked = daily.map((day) => {
@@ -456,7 +456,7 @@ export function applyCoverageImpairments(
         );
       if (isImpaired && contribution.totalPnl !== null) {
         changed = true;
-        // P1-3：价格数据错误时 marketPricePnl、totalPnl、returnRate 都失效。
+        // 价格数据错误时 marketPricePnl、totalPnl、returnRate 都失效。
         // dividendPnl 属于账本事实，可以保留；tradingCostPnl 同理。
         newContributions.set(symbol, {
           ...contribution,
@@ -468,7 +468,7 @@ export function applyCoverageImpairments(
     }
     if (!changed) return day;
     const values = [...newContributions.values()];
-    // P1-3：任何贡献的 totalPnl 为 null 时，日级 totalPnl 也必须为 null
+    // 任何贡献的 totalPnl 为 null 时，日级 totalPnl 也必须为 null
     const hasImpairedContribution = values.some((v) => v.totalPnl === null);
     const marketPriceValues = values.map((v) => v.marketPricePnl);
     const marketPricePnl = marketPriceValues.some((v) => v === null)
@@ -494,7 +494,7 @@ export function applyCoverageImpairments(
       dividendPnl,
       tradingCostPnl,
       capitalBase,
-      // P1-3：受损日的收益率不可计算
+      // 受损日的收益率不可计算
       returnRate: null,
       isPartial: true,
     };

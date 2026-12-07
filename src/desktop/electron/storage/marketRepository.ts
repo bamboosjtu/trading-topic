@@ -95,7 +95,7 @@ interface MarketCoverageRow {
   issues_json: string | null;
 }
 
-/** P2-1：issues_json 数组元素的合法值集合。 */
+/** issues_json 数组元素的合法值集合。 */
 const VALID_ISSUE_TYPES = new Set([
   "invalid_ohlcv",
   "invalid_date",
@@ -104,7 +104,7 @@ const VALID_ISSUE_TYPES = new Set([
 ]);
 const VALID_ISSUE_SEVERITIES = new Set(["warning", "error"]);
 
-/** P2-1：逐项校验 issues_json 数组元素结构。 */
+/** 逐项校验 issues_json 数组元素结构。 */
 function validateIssueItems(
   parsed: unknown[],
 ): StoredMarketCoverage["issues"] {
@@ -148,7 +148,7 @@ function mapStoredMarketCoverage(row: MarketCoverageRow): StoredMarketCoverage {
     try {
       const parsed = JSON.parse(row.issues_json) as unknown;
       if (Array.isArray(parsed)) {
-        // P2-1：逐项校验数组元素结构，过滤掉字段不合法的条目
+        // 逐项校验数组元素结构，过滤掉字段不合法的条目
         issues = validateIssueItems(parsed);
       } else {
         throw new Error("issues_json 不是数组");
@@ -157,7 +157,7 @@ function mapStoredMarketCoverage(row: MarketCoverageRow): StoredMarketCoverage {
       corrupted = true;
     }
   }
-  // P2：损坏的 issues_json 不能静默降级为无问题详情。
+  // 损坏的 issues_json 不能静默降级为无问题详情。
   // partial 覆盖必须保留至少一个通用 error，否则读模型会错误恢复为 ready。
   if (
     row.result_status === "partial" &&
@@ -243,7 +243,7 @@ export function saveLiveMarketPriceSnapshots(
       true,
     ),
   );
-  // P2-2：写入前检测新价格行是否与已有价格行冲突（同 symbol + trade_date）。
+  // 写入前检测新价格行是否与已有价格行冲突（同 symbol + trade_date）。
   // live_market_prices 主键为 (symbol, trade_date)，INSERT OR REPLACE 会将
   // 已有价格行的 coverage_id 切换到新覆盖，导致旧覆盖失去价格行、备份校验失败。
   // - 旧 partial 覆盖未确认完整，允许删除后替换。
@@ -290,7 +290,7 @@ export function saveLiveMarketPriceSnapshots(
           "非空行情覆盖的实际数据截止日或空区间证据不一致",
         );
       }
-      // P1-3：resultStatus 优先取 entry 显式标记；未标记时按是否有价格推导。
+      // resultStatus 优先取 entry 显式标记；未标记时按是否有价格推导。
       // partial 仅在非空（有价格）时有效；空覆盖不允许 partial。
       const resultStatus: "data" | "empty" | "partial" =
         entry.resultStatus === "partial" && entry.prices.length
@@ -298,7 +298,7 @@ export function saveLiveMarketPriceSnapshots(
           : entry.prices.length
             ? "data"
             : "empty";
-      // P2：写入时强制校验 issues 完整性，防止导出备份又无法通过自己的恢复校验。
+      // 写入时强制校验 issues 完整性，防止导出备份又无法通过自己的恢复校验。
       // - partial 必须至少有一个 severity: error 的问题
       // - 非 partial 禁止携带 issues
       if (resultStatus === "partial") {
@@ -315,7 +315,7 @@ export function saveLiveMarketPriceSnapshots(
           `非 partial 覆盖禁止携带 issues：${entry.symbol} ${requestedFrom}..${requestedThrough}`,
         );
       }
-      // P2-2：检测新价格行是否与已有价格行冲突（同 symbol + trade_date）。
+      // 检测新价格行是否与已有价格行冲突（同 symbol + trade_date）。
       if (entry.prices.length) {
         const dates = entry.prices.map((row) => row.date);
         const placeholders = dates.map(() => "?").join(", ");
@@ -335,7 +335,7 @@ export function saveLiveMarketPriceSnapshots(
         const conflicts: string[] = [];
         for (const row of existing) {
           if (row.result_status === "partial") {
-            // P1-3：旧 partial 覆盖未确认完整，允许被新覆盖替换。
+            // 旧 partial 覆盖未确认完整，允许被新覆盖替换。
             partialsToDelete.add(row.coverage_id);
           } else {
             conflicts.push(`${row.trade_date}（覆盖 ${row.coverage_id}）`);
@@ -365,7 +365,7 @@ export function saveLiveMarketPriceSnapshots(
         entry.provenance.adjustment,
         entry.provenance.emptyEvidence ?? null,
         resultStatus,
-        // P2-1：partial 覆盖持久化 error 级别问题列表，用于审计和 confirmedCoverageThrough。
+        // partial 覆盖持久化 error 级别问题列表，用于审计和 confirmedCoverageThrough。
         resultStatus === "partial" && entry.issues?.length
           ? JSON.stringify(entry.issues)
           : null,

@@ -7,7 +7,7 @@ import "dayjs/locale/zh-cn";
 import { App } from "./App";
 import "./index.css";
 
-// P2-6：dayjs 默认 locale 为英文，会导致 antd DatePicker 等组件
+// dayjs 默认 locale 为英文，会导致 antd DatePicker 等组件
 // 在月份选择面板、相对时间等场景显示英文月份。全局设置中文 locale。
 dayjs.locale("zh-cn");
 
