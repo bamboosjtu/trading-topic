@@ -9,19 +9,27 @@ git status --short          # 确认没有未提交改动
 npm ci                      # 干净安装（release 脚本也会执行）
 npm run check:market-calendar
 npm run check:domain-boundaries
+npm run check:css-colors
 npm run typecheck
 npm run lint
-npm test
+npm run test:coverage
 npm run build
+npm run smoke:app           # 真实 Electron 启动冒烟（需要图形会话）
+npm run check:package       # 打包内容 + 许可文件检查（--dir，不需要 NSIS）
 npm run smoke:market-data   # 真实联网；失败也写 artifacts
 ```
 
 必须全部通过才允许打包。注意：
 
-- `check:domain-boundaries` 必须打印扫描文件数（当前约 108 个）；只打印"通过"而没有
-  文件数属于异常；
+- `check:domain-boundaries` 必须打印扫描文件数（当前约 135 个）；只打印"通过"而
+  没有文件数属于异常；
+- `check:css-colors` 失败表示新增了未登记的硬编码颜色：复用 `--color-*` token，
+  或按 DESIGN_SYSTEM 登记后运行 `npm run check:css-colors -- --update`；
 - `check:market-calendar` 要求**当前年度**为 `official`；跨年后先补年度 JSON，
-  不得用 `pending_official_schedule` 发布；
+  不得用 `pending_official_schedule` 发布；每月 1 日的 `desktop-calendar-watch`
+  工作流会提前暴露缺失；
+- `smoke:app` 需要图形会话；本地/CI 无法启动 Electron 时（例如无桌面会话的沙箱），
+  该步会失败但不代表应用缺陷，需在 CI 的 `app-smoke` job 或开发机复核；
 - `smoke:market-data` 需要网络，百度/东财可能返回 403/429：失败时看
   `artifacts/market-data-smoke.json` 的 `status=failed` 与 `error.message`，
   记录失败原因后再决定是否重试，**不要删除失败记录**；
@@ -30,6 +38,7 @@ npm run smoke:market-data   # 真实联网；失败也写 artifacts
 ## 2. 打包与产物
 
 ```powershell
+npm run check:package   # --dir 打包并检查内容/许可，不生成 EXE
 npm run pack:portable
 ```
 
@@ -37,13 +46,37 @@ npm run pack:portable
   写入正在运行的旧 `app.asar`；
 - 可执行文件名：`攒股收息-<版本>-portable-x64.exe`（`package.json` 的
   `build.artifactName`）；
-- 打包使用的 Electron 发行版来自 `node_modules/electron/dist`（`electronDist`），
-  不要混用全局 Electron；
+- `check:package` 会校验：可执行文件、`LICENSE.electron.txt`、
+  `LICENSES.chromium.html`、`app.asar` 内的 main/preload/renderer 入口与
+  `THIRD_PARTY_NOTICES.md`、`better-sqlite3` 原生模块已解包；
+- 首次打包或升级 electron-builder 时需要下载 NSIS / 7zip / winCodeSign。网络
+  TLS 不稳定会让 `pack:portable` 失败；已下载的工具会缓存，重试通常可继续；
+  发布前在 `release/` 下确认 EXE 实际生成；
+- 构建 renderer 使用 `target: esnext` + terser：跳过 Vite 的
+  `vite:esbuild-transpile` 后处理，避免其在 Windows 上把 >1MB 产物写入临时目录后
+  因文件占用导致整次构建失败；
 - 发布记录保留：版本号、提交号、smoke 证据时间、产物目录与文件大小。
 
 完整链路：`npm run release`。
 
-## 3. 回滚
+## 3. CI 门禁
+
+`.github/workflows/desktop-ci.yml`（Windows runner）：
+
+| 步骤 | 说明 |
+| --- | --- |
+| 日历 / 域隔离 / 颜色 | 三道脚本门禁，任一失败即阻断 |
+| typecheck / lint | `tsc --noEmit` 与 ESLint |
+| test:coverage | unit + contract + integration；逻辑层覆盖率阈值 lines 78% / functions 80% / branches 74% |
+| build | renderer 使用 esnext + terser，跳过易失败的 esbuild 后处理 |
+| check:package | `--dir` 打包并校许可证、asar 入口与原生模块解包 |
+| app-smoke（独立 job） | 真实 Electron 启动冒烟；首次引入暂设 `continue-on-error`，确认 runner GUI 稳定后改为阻断 |
+
+联网 smoke 不进入每次 CI：外部接口受风控影响，失败噪声大；发布前人工执行并提交证据。
+`.github/workflows/desktop-calendar-watch.yml` 每月 1 日检查年度日历，跨年前暴露
+2027 安排缺失。
+
+## 4. 回滚
 
 1. 保留上一版本便携 EXE 与对应 `package.json` 版本号，回滚 = 重新分发旧 EXE；
 2. **数据库不回滚**：Schema 1 指纹固定，新旧版本都能打开同一库；若新版本改了结构，
@@ -51,7 +84,7 @@ npm run pack:portable
 3. 用户数据异常时，优先让用户导出 JSON 备份并保留 `userData` 目录原件，不要删除；
 4. 回滚后确认启动、历史实验可读、备份导出可用三项即可恢复使用。
 
-## 4. 故障处置
+## 5. 故障处置
 
 ### 4.1 数据源 403 / 429 / 结构变化
 
@@ -94,7 +127,7 @@ npm run pack:portable
 - 处置：备份文件保持原样；用文本编辑器抽查对应字段；校验失败时现有数据库不会
   被修改；恢复前系统已生成 `pre-restore-<时间戳>.json` 安全备份。
 
-## 5. 依赖升级
+## 6. 依赖升级
 
 - 升级 Electron / better-sqlite3：必须执行 `npm run rebuild`，并回归打包后启动、
   数据库读写、备份恢复；

@@ -43,16 +43,31 @@ npm run dev            # 启动 Electron（业务操作需要 preload 与 main �
 npm run typecheck      # tsc --noEmit
 npm run lint           # ESLint（禁用 any / 未使用变量 / 产品代码 console）
 npm test               # unit + contract + integration
-npm run build          # prebuild 校验日历与域隔离后构建
+npm run test:coverage  # 同上并输出覆盖率；逻辑层阈值 lines/statements 78%、functions 80%、branches 74%
+npm run build          # prebuild 校验日历、域隔离与颜色漂移后构建
+npm run check:css-colors   # CSS 颜色漂移守卫（新增硬编码颜色会失败）
 npm run format:check   # Prettier 检查（不阻断提交，可按需执行）
 ```
 
 `npm run dev:renderer` 只适合检查纯前端渲染；该模式下没有 `window.desktop`，
 业务查询会提示"桌面服务不可用"。
 
+构建说明：renderer 使用 `target: "esnext"` + terser 压缩。Electron 35 自带 Chromium 134，
+不需要为旧浏览器降级；这样可跳过 Vite 的 `vite:esbuild-transpile` 后处理。该步骤会把
+>1MB 的产物写入系统临时目录，在 Windows 上偶发因文件占用导致 `remove ...: Access is denied`
+而整次构建失败（本仓库曾连续复现三次）。
+
 发布相关命令：
 
 ```powershell
+# 打包内容门禁：只做 --dir 打包，检查可执行文件、Electron/Chromium 许可、
+# asar 入口与 better-sqlite3 解包（不依赖 NSIS 下载，可进 CI）
+npm run check:package
+
+# 应用启动冒烟：真实 Electron 拉起构建产物，从 renderer 调用 health/diagnostics，
+# 验证 preload → IPC → SQLite 全链路；需要图形会话，CI 中单独 job 运行
+npm run smoke:app
+
 # 发布前受控联网验证目录、行情、公司行动、停复牌主备源与来源落库；
 # 成功或失败都会写入 artifacts/market-data-smoke.json（observed / simulated 两段）
 npm run smoke:market-data
@@ -60,12 +75,18 @@ npm run smoke:market-data
 # 生成 release/portable-build-<时间戳>-<进程号>/攒股收息-<版本>-portable-x64.exe
 npm run pack:portable
 
-# 完整发布链：npm ci → typecheck → test → build → smoke → pack
+# 完整发布链：npm ci → typecheck → lint → test → build → smoke:app
+#            → check:package → smoke:market-data → pack
 npm run release
 ```
 
 构建门禁（`prebuild` / `pretest`）会检查：当前年度交易日历为 official、最大 15 年
-区间年度齐全、产品代码没有跨域引用。
+区间年度齐全、产品代码没有跨域引用、CSS 没有新增未登记颜色。
+
+CI（`.github/workflows/desktop-ci.yml`）在 Windows runner 上依次执行：日历/域隔离/
+颜色三道门禁、typecheck、lint、带覆盖率的测试、构建、打包内容检查；应用启动冒烟
+单独成 job。`.github/workflows/desktop-calendar-watch.yml` 每月检查年度日历，
+在跨年前暴露 2027 安排缺失。
 
 ## 能力摘要
 

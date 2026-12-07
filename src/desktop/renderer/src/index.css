@@ -7,19 +7,40 @@
 :root {
   /* 与 src/colors.ts 的 BRAND 保持一致；Tailwind 侧通过 brand.500 token 引用。 */
   --color-brand: #1677ff;
+  --color-brand-hover: #0867ed;
   --color-text-strong: #112543;
   --color-text: #1e3554;
   --color-text-muted: #5d6f87;
   /* 次一级说明文字：比 text-muted 更淡，用于时间戳、来源与单位。 */
   --color-text-subtle: #718299;
+  --color-ink-deep: #10233f;
+  --color-ink-heading: #203957;
+  --color-ink-body: #314967;
+  --color-ink-muted-alt: #64758c;
+  --color-ink-muted-soft: #7a8ba1;
+  --color-ink-faint: #9aa7b8;
   --color-canvas: #f6f8fb;
   --color-panel: #ffffff;
+  --color-surface-tint: #fbfcfe;
+  --color-surface-soft: #f4f7fb;
+  --color-surface-blue: #eaf3ff;
+  --color-surface-blue-soft: #edf3ff;
   --color-stroke: #dfe6ef;
   --color-stroke-soft: #edf1f6;
-  /* 金融涨跌色与主操作色分离：红色只表达亏损，不用于按钮。 */
+  --color-stroke-muted: #e8edf3;
+  --color-stroke-soft-alt: #e4eaf1;
+  --color-stroke-soft-alt-2: #e5ebf2;
+  --color-stroke-strong: #dce5ef;
+  /* 金融涨跌色与主操作色分离：红色只表达亏损/危险，不用于按钮。 */
   --color-finance-up: #e5484d;
   --color-finance-down: #13a68f;
   --color-finance-flat: #60738f;
+  /* 状态色：成功/警示/危险各自有实色与浅底。 */
+  --color-success: #10a18f;
+  --color-warning: #f0a10e;
+  --color-warning-soft: #fff5e5;
+  --color-danger: #f04438;
+  --color-danger-soft: #fff0ef;
   color: var(--color-text-strong);
   background: var(--color-canvas);
   font-synthesis: none;
@@ -88,7 +109,7 @@ a:focus-visible,
 .app-shell {
   height: 100vh;
   min-height: 720px;
-  background: #f4f7fb;
+  background: var(--color-surface-soft);
 }
 
 .app-sidebar {
@@ -120,7 +141,7 @@ a:focus-visible,
   justify-content: center;
   border-radius: 9px;
   color: var(--color-panel);
-  background: linear-gradient(145deg, #2d8cff 0%, #0867ed 100%);
+  background: linear-gradient(145deg, #2d8cff 0%, var(--color-brand-hover) 100%);
   box-shadow: 0 5px 12px -6px rgba(22, 119, 255, 0.8);
   font-size: 19px;
   font-weight: 700;
@@ -132,7 +153,7 @@ a:focus-visible,
 }
 
 .brand-name {
-  color: #10233f;
+  color: var(--color-ink-deep);
   font-size: 18px;
   font-weight: 700;
   line-height: 21px;
@@ -197,12 +218,12 @@ a:focus-visible,
 }
 
 .nav-item:hover {
-  color: #0867ed;
+  color: var(--color-brand-hover);
   background: #f5f8fd;
 }
 
 .nav-item.active {
-  color: #0867ed;
+  color: var(--color-brand-hover);
   background: #eff5ff;
   font-weight: 600;
 }
@@ -224,7 +245,7 @@ a:focus-visible,
   margin: 0 20px;
   padding: 15px 0 20px;
   border-top: 1px solid var(--color-stroke-soft);
-  color: #64758c;
+  color: var(--color-ink-muted-alt);
   font-size: 11px;
 }
 
@@ -271,7 +292,7 @@ a:focus-visible,
   padding: 16px 28px 18px;
   background:
     radial-gradient(circle at 50% -150px, rgba(193, 213, 241, 0.29), transparent 560px),
-    linear-gradient(180deg, #f4f7fb 0%, var(--color-canvas) 100%);
+    linear-gradient(180deg, var(--color-surface-soft) 0%, var(--color-canvas) 100%);
 }
 
 .workspace-enter {
@@ -289,7 +310,7 @@ a:focus-visible,
 
 .page-heading h1 {
   margin: 0;
-  color: #10233f;
+  color: var(--color-ink-deep);
   font-size: 28px;
   font-weight: 700;
   line-height: 35px;
@@ -573,7 +594,7 @@ a:focus-visible,
 .backtest-config .ant-input,
 .backtest-config .ant-input-number {
   min-height: 32px;
-  border-color: #dce5ef !important;
+  border-color: var(--color-stroke-strong) !important;
   box-shadow: 0 1px 2px rgba(20, 42, 76, 0.02);
 }
 
@@ -590,9 +611,9 @@ a:focus-visible,
   height: 24px;
   margin: 3px 0 !important;
   padding-inline: 11px !important;
-  border-color: #dce5ef !important;
+  border-color: var(--color-stroke-strong) !important;
   border-radius: 5px !important;
-  color: #314967;
+  color: var(--color-ink-body);
   background: var(--color-panel) !important;
   font-size: 10px;
   line-height: 22px !important;
@@ -608,7 +629,7 @@ a:focus-visible,
 
 .required-label::before {
   margin-inline-end: 4px;
-  color: #f04438;
+  color: var(--color-danger);
   content: "*";
 }
 
@@ -626,12 +647,12 @@ a:focus-visible,
   margin-top: 0;
   padding-inline: 8px !important;
   color: #4d6480 !important;
-  border-color: #dce5ef !important;
+  border-color: var(--color-stroke-strong) !important;
   font-size: 10px !important;
 }
 
 .add-symbol-button:hover:not(:disabled) {
-  color: #0867ed !important;
+  color: var(--color-brand-hover) !important;
   border-color: #a9c8f6 !important;
 }
 
@@ -652,7 +673,7 @@ a:focus-visible,
   min-width: 52px;
   height: 32px;
   padding: 0 11px;
-  border: 1px solid #dce5ef;
+  border: 1px solid var(--color-stroke-strong);
   border-radius: 5px;
   color: #445c7a;
   background: var(--color-panel);
@@ -667,7 +688,7 @@ a:focus-visible,
 
 .range-shortcuts button:hover,
 .range-shortcuts button.active {
-  color: #0867ed;
+  color: var(--color-brand-hover);
   border-color: #9dc3ff;
   background: #f3f8ff;
 }
@@ -699,9 +720,9 @@ a:focus-visible,
   margin-top: 3px;
   padding: 0 11px;
   overflow: hidden;
-  border: 1px solid #dce5ef;
+  border: 1px solid var(--color-stroke-strong);
   border-radius: 6px;
-  color: #314967;
+  color: var(--color-ink-body);
   background: #f9fbfd;
   font-size: 11px;
   text-overflow: ellipsis;
@@ -715,7 +736,7 @@ a:focus-visible,
 }
 
 .advanced-settings label {
-  color: #203957;
+  color: var(--color-ink-heading);
   font-size: 12px;
   font-weight: 600;
 }
@@ -729,8 +750,8 @@ a:focus-visible,
 .backtest-rules-expanded {
   padding: 9px 18px 11px;
   border-top: 1px solid var(--color-stroke-soft);
-  color: #64758c;
-  background: #fbfcfe;
+  color: var(--color-ink-muted-alt);
+  background: var(--color-surface-tint);
   font-size: 10px;
   line-height: 18px;
 }
@@ -749,7 +770,7 @@ a:focus-visible,
   align-items: center;
   gap: 14px;
   padding: 0 18px;
-  border-right: 1px solid #e8edf3;
+  border-right: 1px solid var(--color-stroke-muted);
 }
 
 .backtest-metric:last-child {
@@ -769,7 +790,7 @@ a:focus-visible,
 
 .metric-icon.blue {
   color: var(--color-brand);
-  background: #eaf3ff;
+  background: var(--color-surface-blue);
 }
 
 .metric-icon.orange {
@@ -779,22 +800,22 @@ a:focus-visible,
 
 .metric-icon.coral {
   color: #f05b52;
-  background: #fff0ef;
+  background: var(--color-danger-soft);
 }
 
 .metric-icon.teal {
-  color: #10a18f;
+  color: var(--color-success);
   background: #eaf8f6;
 }
 
 .metric-icon.indigo {
   color: #5d8df7;
-  background: #edf3ff;
+  background: var(--color-surface-blue-soft);
 }
 
 .metric-icon.amber {
   color: #f2a212;
-  background: #fff5e5;
+  background: var(--color-warning-soft);
 }
 
 .metric-caption {
@@ -988,7 +1009,7 @@ a:focus-visible,
   justify-content: space-between;
   gap: 16px;
   padding: 0 17px;
-  color: #10233f;
+  color: var(--color-ink-deep);
 }
 
 .comparison-title > div {
@@ -1045,7 +1066,7 @@ a:focus-visible,
 
 .experiment-history-heading h2 {
   margin: 0;
-  color: #10233f;
+  color: var(--color-ink-deep);
   font-size: 15px;
   line-height: 24px;
 }
@@ -1090,7 +1111,7 @@ a:focus-visible,
 }
 
 .history-range-cell span {
-  color: #7a8ba1;
+  color: var(--color-ink-muted-soft);
   font-size: 10px;
 }
 
@@ -1150,7 +1171,7 @@ a:focus-visible,
 }
 
 .stock-option small {
-  color: #7a8ba1;
+  color: var(--color-ink-muted-soft);
   font-size: 11px;
 }
 
@@ -1186,11 +1207,11 @@ a:focus-visible,
 }
 
 .rank-1 {
-  color: #f0a10e;
+  color: var(--color-warning);
 }
 
 .rank-1 svg {
-  color: #f0a10e;
+  color: var(--color-warning);
 }
 
 .rank-2 {
@@ -1242,7 +1263,7 @@ a:focus-visible,
 }
 
 .drawdown-period small {
-  color: #7a8ba1;
+  color: var(--color-ink-muted-soft);
   font-size: 11px !important;
   white-space: nowrap;
 }
@@ -1284,9 +1305,9 @@ a:focus-visible,
   min-height: 70px;
   margin: 0 18px 8px;
   padding: 10px 14px;
-  border: 1px solid #e4eaf1;
+  border: 1px solid var(--color-stroke-soft-alt);
   border-radius: 6px;
-  background: #fbfcfe;
+  background: var(--color-surface-tint);
 }
 
 .detail-summary > div {
@@ -1317,7 +1338,7 @@ a:focus-visible,
 }
 
 .stock-profit {
-  color: #f04438 !important;
+  color: var(--color-danger) !important;
 }
 
 .stock-loss {
@@ -1519,7 +1540,7 @@ a:focus-visible,
 .skeleton-chart-lines span {
   display: block;
   height: 1px;
-  background: linear-gradient(90deg, var(--color-stroke-soft) 0, #e4eaf1 70%, transparent 100%);
+  background: linear-gradient(90deg, var(--color-stroke-soft) 0, var(--color-stroke-soft-alt) 70%, transparent 100%);
 }
 
 .skeleton-table {
@@ -1652,7 +1673,7 @@ a:focus-visible,
 
 /* 直接子选择器：只匹配 LiveEmpty 模板里的标题/说明，避免命中按钮内部的 <span>。 */
 .live-empty .ant-empty-description > div > strong {
-  color: #203957;
+  color: var(--color-ink-heading);
   font-size: 13px;
 }
 
@@ -1678,7 +1699,7 @@ a:focus-visible,
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  border-right: 1px solid #e8edf3;
+  border-right: 1px solid var(--color-stroke-muted);
 }
 
 .live-metric:last-child {
@@ -1698,27 +1719,27 @@ a:focus-visible,
 
 .live-metric-icon.blue {
   color: var(--color-brand);
-  background: #eaf3ff;
+  background: var(--color-surface-blue);
 }
 
 .live-metric-icon.orange {
   color: #f39a16;
-  background: #fff5e5;
+  background: var(--color-warning-soft);
 }
 
 .live-metric-icon.red {
   color: #ef5149;
-  background: #fff0ef;
+  background: var(--color-danger-soft);
 }
 
 .live-metric-icon.green {
-  color: #10a18f;
+  color: var(--color-success);
   background: #e9f8f5;
 }
 
 .live-metric-icon.indigo {
   color: #577fef;
-  background: #edf3ff;
+  background: var(--color-surface-blue-soft);
 }
 
 .live-metric-icon.violet {
@@ -1910,7 +1931,7 @@ a:focus-visible,
   justify-content: center;
   border-radius: 7px;
   color: #116ce8;
-  background: #eaf3ff;
+  background: var(--color-surface-blue);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1949,16 +1970,16 @@ a:focus-visible,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
-  border: 1px solid #e5ebf2;
+  border: 1px solid var(--color-stroke-soft-alt-2);
   border-radius: 7px;
-  background: #e5ebf2;
+  background: var(--color-stroke-soft-alt-2);
 }
 
 .drawer-fact-grid > div {
   display: grid;
   gap: 5px;
   padding: 14px;
-  background: #fbfcfe;
+  background: var(--color-surface-tint);
 }
 
 .drawer-fact-grid span,
@@ -1989,9 +2010,9 @@ a:focus-visible,
   display: grid;
   gap: 5px;
   padding: 11px;
-  border: 1px solid #e5ebf2;
+  border: 1px solid var(--color-stroke-soft-alt-2);
   border-radius: 6px;
-  background: #fbfcfe;
+  background: var(--color-surface-tint);
 }
 
 .drawer-section-heading {
@@ -2040,7 +2061,7 @@ a:focus-visible,
 }
 
 .live-filter-field > label {
-  color: #203957;
+  color: var(--color-ink-heading);
   font-size: 11px;
   font-weight: 600;
 }
@@ -2055,7 +2076,7 @@ a:focus-visible,
 
 /* 已冲正流水整行视觉降级：保留可读性，但明确表达"不再参与计算"。 */
 .ledger-table .ant-table-tbody > tr.ledger-row-reversed > td {
-  color: #9aa7b8;
+  color: var(--color-ink-faint);
   background: #fafbfd;
 }
 
@@ -2064,7 +2085,7 @@ a:focus-visible,
 }
 
 .ledger-table .ant-table-tbody > tr.ledger-row-reversed > td strong {
-  color: #9aa7b8;
+  color: var(--color-ink-faint);
   font-weight: 400;
 }
 
@@ -2267,7 +2288,7 @@ a:focus-visible,
 .income-calendar-main {
   min-width: 0;
   padding: 10px 12px 12px;
-  border-right: 1px solid #e8edf3;
+  border-right: 1px solid var(--color-stroke-muted);
 }
 
 .calendar-week-header,
@@ -2287,8 +2308,8 @@ a:focus-visible,
 
 .calendar-grid {
   overflow: hidden;
-  border-top: 1px solid #e4eaf1;
-  border-left: 1px solid #e4eaf1;
+  border-top: 1px solid var(--color-stroke-soft-alt);
+  border-left: 1px solid var(--color-stroke-soft-alt);
   border-radius: 6px;
 }
 
@@ -2302,8 +2323,8 @@ a:focus-visible,
   padding: 6px 7px;
   overflow: hidden;
   border: 0;
-  border-right: 1px solid #e4eaf1;
-  border-bottom: 1px solid #e4eaf1;
+  border-right: 1px solid var(--color-stroke-soft-alt);
+  border-bottom: 1px solid var(--color-stroke-soft-alt);
   color: #253d5c;
   background: var(--color-panel);
   cursor: pointer;
@@ -2351,7 +2372,7 @@ a:focus-visible,
 
 .calendar-cell small {
   overflow: hidden;
-  color: #7a8ba1;
+  color: var(--color-ink-muted-soft);
   font-size: 9px;
   line-height: 12px;
   text-overflow: ellipsis;
@@ -2403,7 +2424,7 @@ a:focus-visible,
   min-width: 0;
   padding: 12px 14px 14px;
   overflow: auto;
-  background: #fbfcfe;
+  background: var(--color-surface-tint);
 }
 
 .day-detail-heading {
@@ -2412,7 +2433,7 @@ a:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid #e8edf3;
+  border-bottom: 1px solid var(--color-stroke-muted);
   padding-bottom: 9px;
 }
 
@@ -2459,7 +2480,7 @@ a:focus-visible,
   grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
   margin-top: 10px;
   overflow: hidden;
-  border: 1px solid #e5ebf2;
+  border: 1px solid var(--color-stroke-soft-alt-2);
   border-radius: 5px;
   background: var(--color-panel);
 }
@@ -2469,7 +2490,7 @@ a:focus-visible,
   min-width: 0;
   gap: 4px;
   padding: 9px 10px;
-  border-right: 1px solid #e8edf3;
+  border-right: 1px solid var(--color-stroke-muted);
   background: var(--color-panel);
 }
 
@@ -2542,7 +2563,7 @@ a:focus-visible,
 .income-event-list {
   display: grid;
   overflow: hidden;
-  border: 1px solid #e5ebf2;
+  border: 1px solid var(--color-stroke-soft-alt-2);
   border-radius: 6px;
   background: var(--color-panel);
 }
@@ -2556,7 +2577,7 @@ a:focus-visible,
   padding: 5px 8px;
   border: 0;
   border-bottom: 1px solid var(--color-stroke-soft);
-  color: #314967;
+  color: var(--color-ink-body);
   background: var(--color-panel);
   cursor: pointer;
   font: inherit;
@@ -2576,7 +2597,7 @@ a:focus-visible,
   padding: 11px;
   border: 1px dashed var(--color-stroke);
   border-radius: 6px;
-  color: #7a8ba1;
+  color: var(--color-ink-muted-soft);
   font-size: 10px;
   text-align: center;
 }
@@ -2765,7 +2786,7 @@ a:focus-visible,
 
   .income-calendar-main {
     border-right: 0;
-    border-bottom: 1px solid #e8edf3;
+    border-bottom: 1px solid var(--color-stroke-muted);
   }
 
   .income-day-detail {
@@ -2927,7 +2948,7 @@ a:focus-visible,
 }
 
 .pending-confirm-field > label {
-  color: #203957;
+  color: var(--color-ink-heading);
   font-size: 11px;
   font-weight: 600;
 }

@@ -24,9 +24,12 @@
 
 **验收基线**
 
-- `npm run typecheck`、`npm run lint`、`npm test`、`npm run build` 全部通过；
+- `npm run typecheck`、`npm run lint`、`npm run test:coverage`、`npm run build` 全部通过；
+- 测试覆盖率阈值（逻辑层）：lines/statements 78%、functions 80%、branches 74%；
 - 域隔离门禁扫描文件数 > 0 且无 `labs/`、`research/` 引用；
+- CSS 颜色漂移门禁通过（新增硬编码颜色需登记）；
 - 当前年度交易日历为 `official`，且最大回测区间内年度齐全；
+- 打包内容门禁通过：Electron/Chromium 许可、asar 入口与原生模块解包；
 - 渲染进程不直接访问文件、SQLite 与网络；
 - 所有对外数据结果携带来源、截止日与完整性状态（`complete / confirmed_non_trading / incomplete`）。
 

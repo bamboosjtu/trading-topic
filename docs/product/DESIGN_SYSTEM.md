@@ -239,12 +239,17 @@ A 股语境采用红涨绿跌：
 
 - Ant Design Token 是组件外观的唯一基线。
 - 语义颜色变量定义在 `src/desktop/renderer/src/index.css` 的 `:root`：
-  `--color-brand`、`--color-text-strong/text/text-muted/text-subtle`、
-  `--color-canvas/panel`、`--color-stroke/stroke-soft` 与
-  `--color-finance-up/down/flat`。业务样式使用这些变量，不在页面散落色值。
-- 仍有约 130 个页面级强调色（图表、状态徽标、渐变）尚未 token 化：它们是
-  一次性装饰色，不属于跨组件语义；新增时优先复用现有变量，确需新色应先在
-  本文件登记。
+  - 品牌与文字：`--color-brand`、`--color-brand-hover`、
+    `--color-text-strong/text/text-muted/text-subtle`、
+    `--color-ink-deep/heading/body/muted-alt/muted-soft/faint`；
+  - 面与描边：`--color-canvas`、`--color-panel`、`--color-surface-tint/soft/blue/blue-soft`、
+    `--color-stroke/stroke-soft/stroke-muted/stroke-soft-alt/stroke-soft-alt-2/stroke-strong`；
+  - 状态：`--color-finance-up/down/flat`、`--color-success`、`--color-warning/warning-soft`、
+    `--color-danger/danger-soft`。
+- 业务样式使用这些变量，不在页面散落色值。`:root` 之外仍有约 125 处 / 111 种
+  页面级装饰色（图表、渐变、状态徽标），已登记为允许保留的例外；新增颜色会触发
+  `npm run check:css-colors`（对比 `scripts/css-color-baseline.json`）。确需新色时，
+  先在本文件登记并把基线更新纳入同一提交。
 - Tailwind 主要用于布局、间距和响应式辅助，不建立第二套颜色系统。
 - Ant Design 组件的样式覆盖集中在 `index.css` 的组件段，允许使用
   `!important`（第三方组件优先级所需）；每次升级 AntD 需回归这些覆盖。

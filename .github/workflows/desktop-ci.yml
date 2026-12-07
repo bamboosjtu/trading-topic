@@ -32,13 +32,41 @@ jobs:
         run: npm run check:market-calendar
       - name: Domain boundary gate
         run: npm run check:domain-boundaries
+      - name: CSS color drift gate
+        run: npm run check:css-colors
       - name: Typecheck
         run: npm run typecheck
       - name: Lint
         run: npm run lint
-      - name: Test
-        run: npm test
+      - name: Test with coverage
+        run: npm run test:coverage
       - name: Build
         run: npm run build
+      # 只做 --dir 打包并检查许可文件与 asar 内容，避免 CI 依赖 NSIS 下载。
+      - name: Package contents gate
+        run: npm run check:package
       # 联网 smoke 依赖外部网页后端，容易受供应商风控影响，不放进每次 CI；
       # 发布前由维护者执行 npm run smoke:market-data 并提交证据。
+
+  app-smoke:
+    # 真实 Electron 启动冒烟：需要构建后的 out/。首次引入时标记 continue-on-error，
+    # 待确认 GitHub Windows runner 的 GUI 会话稳定后改为阻断。
+    runs-on: windows-latest
+    needs: verify
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: src/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/desktop/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: App boot smoke
+        run: npm run smoke:app

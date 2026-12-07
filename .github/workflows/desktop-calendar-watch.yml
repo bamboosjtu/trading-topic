@@ -1,0 +1,24 @@
+name: desktop-calendar-watch
+
+# 2027 年度休市安排发布前，跨年构建会被日历门禁阻断。每月检查一次，
+# 让缺日历在 1 月 1 日之前就暴露，而不是等到发布时才发现。
+on:
+  schedule:
+    # 每月 1 日 01:00 UTC（北京时间 09:00）
+    - cron: "0 1 1 * *"
+  workflow_dispatch:
+
+jobs:
+  calendar:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # check-market-calendar 只依赖 Node 内置模块，不需要 npm ci。
+      - name: Annual calendar gate
+        run: node scripts/check-market-calendar.mjs

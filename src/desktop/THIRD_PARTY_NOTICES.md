@@ -4,8 +4,9 @@
 见仓库根目录 `LICENSE`（当前为私有项目，未授予开源许可）。
 
 > 分发便携版 EXE 时，Electron 运行时会自带 Chromium 的许可文件
-> （`LICENSE.electron.txt`、`LICENSES.chromium.html`）。若后续修改打包配置，
-> 必须确认这两个文件仍在产物中。
+> （`LICENSE.electron.txt`、`LICENSES.chromium.html`）。`npm run check:package`
+> 会在打包（`--dir`）后校验这两个文件与 asar 入口，2026-12-07 已实际验证通过；
+> 若后续修改打包配置，该门禁必须保持通过。
 
 ## 运行时与界面依赖
 
