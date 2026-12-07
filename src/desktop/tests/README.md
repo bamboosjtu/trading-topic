@@ -6,7 +6,7 @@
 
 | 层 | 实际包含 | 职责 | 是否进入 `npm test` |
 | --- | --- | --- | --- |
-| unit | `electron/domain/**/*.test.ts`、`electron/services/**/*.unit.test.ts`、`shared/**/*.test.ts`、`renderer/src/**/*.test.{ts,tsx}`、`scripts/**/*.test.mjs` | 纯计算、领域规则、入口校验、门禁脚本、格式化与展示模型 | 是 |
+| unit | `electron/domain/**`、`electron/ipc/**`、`electron/services/**/*.unit.test.ts`、`shared/**`、`renderer/src/**/*.test.{ts,tsx}`、`scripts/**/*.test.mjs` | 纯计算、领域规则、入口安全/信封、通道覆盖、门禁脚本、格式化与展示模型 | 是 |
 | contract | `electron/data/**/*.test.ts`（排除 `*.smoke.test.ts`） | 外部响应解析、来源切换、错误与完整性契约；网络应 mock | 是 |
 | integration | `electron/services/**/*.test.ts`（排除 `*.unit.test.ts`）、`electron/storage/**`、`electron/export/**` | SQLite、事务、服务编排、备份恢复与工作簿 | 是 |
 | smoke | `electron/data/**/*.smoke.test.ts` | 受控真实联网验证与证据落盘 | 否，需 `RUN_MARKET_SMOKE=1` 单独运行 |
@@ -14,14 +14,33 @@
 常用命令：
 
 ```powershell
-npm test            # unit + contract + integration（25 个文件 / 304 项）
+npm test              # unit + contract + integration（30 个文件 / 319 项）
+npm run test:coverage # 同上并输出覆盖率；不达标即失败
 npm run test:unit
 npm run test:contract
 npm run test:integration
 npm run smoke:market-data   # 真实联网，写入 artifacts/market-data-smoke.json
+npm run smoke:app           # 真实 Electron 启动冒烟（需图形会话，先 build）
 ```
 
-测试选择原则：
+## 覆盖率门禁
+
+`vitest.config.mts` 的 coverage 只统计**逻辑层**：`electron/{domain,data,services,
+storage,ipc}`、`shared`、渲染侧的 `api` / `_shared` / `backtest` 纯模型；页面组件与
+主进程入口不计入，避免用百分数掩盖没有测试的 UI。
+
+阈值：lines 78% / statements 78% / functions 80% / branches 74%（当前约 80.6% /
+76.9% / 82.8% / 80.6%）。降低阈值需要在本文件说明原因。
+
+## 覆盖缺口（有意保留）
+
+- `electron/main.ts`、`electron/preload.ts`、`backupRestoreWorker.ts` 没有直接单测：
+  IPC 入口安全、信封与通道覆盖由 `electron/ipc/*.test.ts` 用假 ipcMain 覆盖，
+  真实 Electron 启动由 `npm run smoke:app` 覆盖；
+- 页面组件只测了错误边界与防抖 Hook，没有交互级 UI 测试；
+- 数据源 smoke 依赖网络，不进入每次 CI。
+
+## 测试选择原则
 
 - 纯规则优先在 unit 层形成最小输入/输出断言；
 - contract 层只验证应用声明的数据源契约，不验证第三方实现细节；
@@ -32,16 +51,11 @@ npm run smoke:market-data   # 真实联网，写入 artifacts/market-data-smoke.
 - 不在测试里复制生产逻辑作为期望值（例如 ETF 代码前缀、XIRR 公式），否则实现
   改变时测试会跟着一起错。
 
-smoke 证据格式（`artifacts/market-data-smoke.json`）：
+## smoke 证据格式
+
+`artifacts/market-data-smoke.json`：
 
 - `observed`：本次真实联网结果（目录、行情、公司行动、停复牌、健康检查、落库）；
 - `simulated`：受控故障演练（故意让腾讯失败 + 固定时钟），**不是**本次真实结果；
 - `status`：`passed` / `failed`；失败同样写盘并保留 `error.message`，便于审计；
 - 最近一次成功基线需在发布说明中注明日期，不能默认沿用旧 artifact。
-
-已知缺口（有意保留或待补）：
-
-- `electron/main.ts`、`electron/preload.ts`、`backupRestoreWorker.ts` 没有直接单测；
-  IPC 参数校验由 `shared/ipcValidation.test.ts` 覆盖，主进程入口靠代码评审；
-- 渲染层只有纯模型测试（`marketChartModel`、`formatters`），没有组件级测试；
-- 未配置覆盖率阈值：现阶段以关键不变量与门禁脚本回归为主，避免为数字而写测试。

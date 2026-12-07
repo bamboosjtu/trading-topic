@@ -42,6 +42,13 @@ export default tseslint.config(
     },
   },
   {
+    files: ["**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      // 测试需要断言日志、捕获 React 错误输出等。
+      "no-console": "off",
+    },
+  },
+  {
     files: ["renderer/**/*.{ts,tsx}"],
     plugins: { "react-hooks": reactHooks },
     rules: {
@@ -56,6 +63,8 @@ export default tseslint.config(
         console: "readonly",
         process: "readonly",
         URL: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
       },
     },
     rules: {

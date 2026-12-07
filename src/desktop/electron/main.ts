@@ -4,7 +4,6 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { apiFailure, apiSuccess } from "../shared/apiError";
 import type {
   BacktestRequest,
   BacktestWorkspaceState,
@@ -14,7 +13,9 @@ import type {
   LedgerQuery,
   ValidatedBackupPayload,
 } from "../shared/contracts";
-import { IPC_CHANNELS, type IpcChannel } from "../shared/ipcChannels";
+import { IPC_CHANNELS } from "../shared/ipcChannels";
+import { createSecureHandle } from "./ipc/secureHandle";
+import { isTrustedAppUrl } from "./ipc/trustedUrl";
 import {
   assertBacktestRequestInput,
   assertBacktestWorkspaceState,
@@ -52,6 +53,13 @@ if (!existsSync(app.getPath("userData"))) {
 let database: LocalDatabase;
 let service: AppService;
 
+/**
+ * 应用启动冒烟：构建 out/ 后由 scripts/run-app-smoke.mjs 拉起真实 Electron，
+ * 通过 renderer 的 `window.desktop` 调用 health/diagnostics，验证
+ * preload → IPC → 主进程 → SQLite 的完整链路，而不是只测单个函数。
+ */
+const APP_SMOKE = process.env["DESKTOP_APP_SMOKE"] === "1";
+
 // 导出/备份文件名时间戳统一使用北京时间，与界面显示保持一致。
 function timestamp(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -69,7 +77,7 @@ function timestamp(): string {
   return `${value("year")}-${value("month")}-${value("day")}-${value("hour")}-${value("minute")}-${value("second")}`;
 }
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const preloadPath = join(__dirname, "..", "preload", "preload.js");
   const win = new BrowserWindow({
     width: 1920,
@@ -78,6 +86,7 @@ function createWindow(): void {
     minHeight: 720,
     backgroundColor: "#f6f8fb",
     title: "攒股收息",
+    show: !APP_SMOKE,
     autoHideMenuBar: true,
     webPreferences: {
       preload: preloadPath,
@@ -105,42 +114,70 @@ function createWindow(): void {
   // 拦截当前窗口导航。桌面应用为 SPA，不允许窗口内导航到外部页面，
   // 避免 preload 向被注入的远程页面暴露 window.desktop。
   win.webContents.on("will-navigate", (event, url) => {
-    if (!isTrustedAppUrl(url)) event.preventDefault();
+    if (!isTrustedAppUrl(url, trustedUrlOptions())) event.preventDefault();
   });
 
   const devUrl = process.env["ELECTRON_RENDERER_URL"];
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(__dirname, "..", "renderer", "index.html"));
+  return win;
 }
 
 /**
- * 判断 URL 是否为可信的应用页面。
- *
- * 开发模式：严格校验 origin + pathname 前缀，不允许 startsWith 绕过。
- * 打包模式：只允许 file: 协议下精确匹配 renderer/index.html，
- * 不接受任意 file: 页面。
+ * 应用启动冒烟：等页面加载完成后，从 renderer 侧调用两个只读接口，
+ * 验证 preload 注入、IPC 来源校验、信封解包与 SQLite 打开都是通的。
  */
-function isTrustedAppUrl(url: string): boolean {
+async function runAppSmoke(win: BrowserWindow): Promise<void> {
+  let finished = false;
+  const finish = (code: number, message: string): void => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    process.stdout.write(
+      code === 0 ? `APP_SMOKE_OK ${message}\n` : `APP_SMOKE_FAIL ${message}\n`,
+    );
+    database?.close();
+    app.exit(code);
+  };
+  const timer = setTimeout(() => finish(1, "超时：30 秒内未完成启动检查"), 30_000);
   try {
-    const target = new URL(url);
-    const devUrl = process.env["ELECTRON_RENDERER_URL"];
-    if (devUrl) {
-      const trusted = new URL(devUrl);
-      return (
-        target.origin === trusted.origin &&
-        target.pathname.startsWith(trusted.pathname)
-      );
+    if (win.webContents.isLoading()) {
+      await new Promise<void>((resolve, reject) => {
+        win.webContents.once("did-finish-load", () => resolve());
+        win.webContents.once(
+          "did-fail-load",
+          (_event, code, description) =>
+            reject(new Error(`页面加载失败 ${code} ${description}`)),
+        );
+      });
     }
-    const trustedFile = new URL(
-      `file://${join(__dirname, "..", "renderer", "index.html")}`,
+    const health = (await win.webContents.executeJavaScript(
+      "window.desktop.health()",
+    )) as { ok?: boolean; value?: { status?: string; version?: string } };
+    if (!health?.ok || health.value?.status !== "ok") {
+      throw new Error(`health 信封异常：${JSON.stringify(health)}`);
+    }
+    const diagnostics = (await win.webContents.executeJavaScript(
+      "window.desktop.getDiagnostics()",
+    )) as { ok?: boolean; value?: { schemaVersion?: number } };
+    if (!diagnostics?.ok || typeof diagnostics.value?.schemaVersion !== "number") {
+      throw new Error(`diagnostics 不可用：${JSON.stringify(diagnostics)}`);
+    }
+    finish(
+      0,
+      `version=${health.value.version ?? "unknown"} schema=${diagnostics.value.schemaVersion}`,
     );
-    return (
-      target.protocol === "file:" &&
-      target.pathname === trustedFile.pathname
-    );
-  } catch {
-    return false;
+  } catch (error) {
+    finish(1, error instanceof Error ? error.message : String(error));
   }
+}
+
+/** 可信页面判定参数：开发模式用 dev URL，打包模式精确匹配 renderer/index.html。 */
+function trustedUrlOptions(): { devUrl?: string; rendererIndexPath: string } {
+  return {
+    devUrl: process.env["ELECTRON_RENDERER_URL"],
+    rendererIndexPath: join(__dirname, "..", "renderer", "index.html"),
+  };
 }
 
 /**
@@ -149,35 +186,17 @@ function isTrustedAppUrl(url: string): boolean {
 function assertTrustedSender(event: Electron.IpcMainInvokeEvent): void {
   if (
     event.senderFrame !== event.sender.mainFrame ||
-    !isTrustedAppUrl(event.senderFrame?.url ?? "")
+    !isTrustedAppUrl(event.senderFrame?.url ?? "", trustedUrlOptions())
   ) {
     throw new Error("拒绝不可信页面调用");
   }
 }
 
 function registerIpc(): void {
-  /**
-   * 所有 IPC handler 的统一入口：
-   * - 校验调用来源；
-   * - 把 handler 异常收敛成 `{ ok: false, error }` 信封，渲染进程据此拿到错误码；
-   * - 成功值同样包信封，保证返回值形状稳定。
-   */
-  function secureHandle<Args extends unknown[], Result>(
-    channel: IpcChannel,
-    handler: (
-      event: Electron.IpcMainInvokeEvent,
-      ...args: Args
-    ) => Result | Promise<Result>,
-  ): void {
-    ipcMain.handle(channel, async (event, ...args) => {
-      assertTrustedSender(event);
-      try {
-        return apiSuccess(await handler(event, ...(args as Args)));
-      } catch (error) {
-        return apiFailure(error);
-      }
-    });
-  }
+  const secureHandle = createSecureHandle({
+    ipcMain,
+    assertSender: assertTrustedSender,
+  });
 
   secureHandle(IPC_CHANNELS.appHealth, () => {
     return {
@@ -502,7 +521,8 @@ app
     service = new AppService(database);
     registerIpc();
     database.log("info", "应用启动");
-    createWindow();
+    const win = createWindow();
+    if (APP_SMOKE) void runAppSmoke(win);
   })
   .catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
