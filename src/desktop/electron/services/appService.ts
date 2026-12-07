@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { AppError } from "../../shared/apiError";
 import type {
   AppDiagnostics,
+  AppSettings,
   DataSourceHealthReport,
   BacktestExperiment,
   BacktestExperimentSummary,
@@ -205,6 +207,11 @@ export class AppService {
   /** 显式联网检查固定数据源路由；不覆盖任何业务缓存。 */
   async checkDataSources(): Promise<DataSourceHealthReport> {
     return checkDataSourceHealth();
+  }
+
+  /** R1 费用与口径固定，设置页只读取，不接受运行时修改。 */
+  getSettings(): AppSettings {
+    return this.database.getSettings();
   }
 
   async listAStocks(): Promise<StockInfo[]> {
@@ -681,13 +688,13 @@ export class AppService {
 
   getBacktestExperiment(experimentId: string): BacktestExperiment {
     const experiment = this.database.getBacktestExperiment(experimentId);
-    if (!experiment) throw new Error("找不到回测试验");
+    if (!experiment) throw new AppError("NOT_FOUND", "找不到回测试验");
     return experiment;
   }
 
   deleteBacktestExperiment(experimentId: string): void {
     if (!this.database.getBacktestExperiment(experimentId)) {
-      throw new Error("找不到需要删除的回测试验");
+      throw new AppError("NOT_FOUND", "找不到需要删除的回测试验");
     }
     this.database.deleteBacktestExperiment(experimentId);
     this.database.log("info", `已删除回测试验 ${experimentId}`);
@@ -695,7 +702,7 @@ export class AppService {
 
   getBacktestDetail(backtestId: string): SimpleBacktestResult {
     const result = this.database.getBacktest(backtestId);
-    if (!result) throw new Error("找不到回测结果");
+    if (!result) throw new AppError("NOT_FOUND", "找不到回测结果");
     return backtestResultToSimpleResult(result);
   }
 
@@ -1190,7 +1197,7 @@ export class AppService {
       this.localStockUniverse(),
       entryId,
     );
-    if (!row) throw new Error("关联流水不存在或已无法读取");
+    if (!row) throw new AppError("NOT_FOUND", "关联流水不存在或已无法读取");
     return row;
   }
 
@@ -1446,9 +1453,9 @@ export class AppService {
     input: ConfirmPendingDividendInput,
   ): LedgerEntry {
     const pending = this.database.getPendingDividend(id);
-    if (!pending) throw new Error("待确认分红不存在");
+    if (!pending) throw new AppError("NOT_FOUND", "待确认分红不存在");
     if (pending.status !== "pending") {
-      throw new Error(`待确认分红状态为 ${pending.status}，无法确认`);
+      throw new AppError("CONFLICT", `待确认分红状态为 ${pending.status}，无法确认`);
     }
 
     // P1：业务日期必须是实际到账日。不能默认用 exDate 代替。
@@ -1510,9 +1517,9 @@ export class AppService {
   /** 忽略待确认分红 */
   ignorePendingDividend(id: string): void {
     const pending = this.database.getPendingDividend(id);
-    if (!pending) throw new Error("待确认分红不存在");
+    if (!pending) throw new AppError("NOT_FOUND", "待确认分红不存在");
     if (pending.status !== "pending") {
-      throw new Error(`待确认分红状态为 ${pending.status}，无法忽略`);
+      throw new AppError("CONFLICT", `待确认分红状态为 ${pending.status}，无法忽略`);
     }
     this.database.updatePendingDividendStatus(id, "ignored");
   }

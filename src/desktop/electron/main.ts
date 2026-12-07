@@ -1,13 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
-import {
-  existsSync,
-  mkdirSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { apiFailure, apiSuccess } from "../shared/apiError";
 import type {
   BacktestRequest,
   BacktestWorkspaceState,
@@ -17,6 +14,20 @@ import type {
   LedgerQuery,
   ValidatedBackupPayload,
 } from "../shared/contracts";
+import { IPC_CHANNELS, type IpcChannel } from "../shared/ipcChannels";
+import {
+  assertBacktestRequestInput,
+  assertBacktestWorkspaceState,
+  assertConfirmPendingDividendInput,
+  assertDeleteInterruptionInput,
+  assertIdentifier,
+  assertIncomeCalendarQuery,
+  assertLedgerEntryInput,
+  assertLedgerQuery,
+  assertOptionalSymbol,
+  assertReversalReason,
+  assertTradingInterruptionInput,
+} from "../shared/ipcValidation";
 import { buildBacktestWorkbook } from "./export/backtestWorkbook";
 import {
   buildIncomeCalendarWorkbook,
@@ -145,58 +156,71 @@ function assertTrustedSender(event: Electron.IpcMainInvokeEvent): void {
 }
 
 function registerIpc(): void {
-  // P1-2：所有 IPC handler 统一通过 secureHandle 包装，校验 sender 来源。
-  function secureHandle(
-    channel: string,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    handler: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown,
+  /**
+   * 所有 IPC handler 的统一入口：
+   * - 校验调用来源；
+   * - 把 handler 异常收敛成 `{ ok: false, error }` 信封，渲染进程据此拿到错误码；
+   * - 成功值同样包信封，保证返回值形状稳定。
+   */
+  function secureHandle<Args extends unknown[], Result>(
+    channel: IpcChannel,
+    handler: (
+      event: Electron.IpcMainInvokeEvent,
+      ...args: Args
+    ) => Result | Promise<Result>,
   ): void {
-    ipcMain.handle(channel, (event, ...args) => {
+    ipcMain.handle(channel, async (event, ...args) => {
       assertTrustedSender(event);
-      return handler(event, ...args);
+      try {
+        return apiSuccess(await handler(event, ...(args as Args)));
+      } catch (error) {
+        return apiFailure(error);
+      }
     });
   }
 
-  secureHandle("app:health", () => {
+  secureHandle(IPC_CHANNELS.appHealth, () => {
     return {
       status: "ok",
       version: app.getVersion(),
       storage: "sqlite",
     };
   });
-  secureHandle("diagnostics:get", () => service.getDiagnostics());
-  secureHandle("data-sources:check", () => service.checkDataSources());
-  secureHandle("backtest:run", (_event, request: BacktestRequest) =>
-    service.runBacktest(request),
+  secureHandle(IPC_CHANNELS.diagnostics, () => service.getDiagnostics());
+  secureHandle(IPC_CHANNELS.dataSources, () => service.checkDataSources());
+  secureHandle(IPC_CHANNELS.backtestRun, (_event, request: BacktestRequest) =>
+    service.runBacktest(assertBacktestRequestInput(request)),
   );
-  secureHandle("stocks:list", () => service.listAStocks());
-  secureHandle("etfs:list", () => service.listEtfs());
-  secureHandle("backtest:experiments:list", () =>
+  secureHandle(IPC_CHANNELS.stocks, () => service.listAStocks());
+  secureHandle(IPC_CHANNELS.etfs, () => service.listEtfs());
+  secureHandle(IPC_CHANNELS.backtestExperiments, () =>
     service.listBacktestExperiments(),
   );
   secureHandle(
-    "backtest:experiment:get",
+    IPC_CHANNELS.backtestExperiment,
     (_event, experimentId: string) =>
-      service.getBacktestExperiment(experimentId),
+      service.getBacktestExperiment(assertIdentifier(experimentId, "实验 ID")),
   );
   secureHandle(
-    "backtest:experiment:delete",
+    IPC_CHANNELS.backtestExperimentDelete,
     (_event, experimentId: string) =>
-      service.deleteBacktestExperiment(experimentId),
+      service.deleteBacktestExperiment(
+        assertIdentifier(experimentId, "实验 ID"),
+      ),
   );
-  secureHandle("backtest:detail", (_event, backtestId: string) =>
-    service.getBacktestDetail(backtestId),
+  secureHandle(IPC_CHANNELS.backtestDetail, (_event, backtestId: string) =>
+    service.getBacktestDetail(assertIdentifier(backtestId, "回测 ID")),
   );
-  secureHandle("backtest:workspace:get", () =>
+  secureHandle(IPC_CHANNELS.backtestWorkspace, () =>
     service.getBacktestWorkspace(),
   );
   secureHandle(
-    "backtest:workspace:save",
+    IPC_CHANNELS.backtestWorkspaceSave,
     (_event, state: BacktestWorkspaceState) =>
-      service.saveBacktestWorkspace(state),
+      service.saveBacktestWorkspace(assertBacktestWorkspaceState(state)),
   );
   secureHandle(
-    "backtest:experiment:export",
+    IPC_CHANNELS.backtestExperimentExport,
     async (_event, experimentId: string) => {
       const experiment = service.getBacktestExperiment(experimentId);
       const result = await dialog.showSaveDialog({
@@ -205,7 +229,7 @@ function registerIpc(): void {
         filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
       });
       if (result.canceled || !result.filePath) return { cancelled: true };
-      writeFileSync(
+      await writeFile(
         result.filePath,
         await buildBacktestWorkbook(experiment),
       );
@@ -216,9 +240,9 @@ function registerIpc(): void {
       return { cancelled: false, path: result.filePath };
     },
   );
-  secureHandle("positions:overview", () => service.getPositionsOverview());
-  secureHandle("positions:refresh", () => service.refreshPositionsMarket());
-  secureHandle("positions:export", async () => {
+  secureHandle(IPC_CHANNELS.positionsOverview, () => service.getPositionsOverview());
+  secureHandle(IPC_CHANNELS.positionsRefresh, () => service.refreshPositionsMarket());
+  secureHandle(IPC_CHANNELS.positionsExport, async () => {
     const overview = service.getPositionsOverview();
     const result = await dialog.showSaveDialog({
       title: "导出持仓明细",
@@ -226,25 +250,29 @@ function registerIpc(): void {
       filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
-    writeFileSync(result.filePath, await buildPositionsWorkbook(overview));
+    await writeFile(result.filePath, await buildPositionsWorkbook(overview));
     database.log("info", "已导出持仓明细");
     return { cancelled: false, path: result.filePath };
   });
-  secureHandle("ledger:query", (_event, query: LedgerQuery) =>
-    service.queryLedger(query),
+  secureHandle(IPC_CHANNELS.ledgerQuery, (_event, query: LedgerQuery) =>
+    service.queryLedger(assertLedgerQuery(query)),
   );
-  secureHandle("ledger:record:get", (_event, entryId: string) =>
-    service.getLedgerRecord(entryId),
+  secureHandle(IPC_CHANNELS.ledgerRecord, (_event, entryId: string) =>
+    service.getLedgerRecord(assertIdentifier(entryId, "流水 ID")),
   );
-  secureHandle("ledger:export", async (_event, query: LedgerQuery) => {
-    const exportResult = service.exportLedger({ ...query, page: 1, pageSize: 100 });
+  secureHandle(IPC_CHANNELS.ledgerExport, async (_event, query: LedgerQuery) => {
+    const exportResult = service.exportLedger({
+      ...assertLedgerQuery(query),
+      page: 1,
+      pageSize: 100,
+    });
     const result = await dialog.showSaveDialog({
       title: "导出交易流水",
       defaultPath: `投资研究实验室-交易流水-${timestamp()}.xlsx`,
       filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
-    writeFileSync(
+    await writeFile(
       result.filePath,
       await buildLedgerWorkbook(exportResult),
     );
@@ -252,75 +280,90 @@ function registerIpc(): void {
     return { cancelled: false, path: result.filePath };
   });
   secureHandle(
-    "income-calendar:get",
+    IPC_CHANNELS.incomeCalendar,
     (_event, query: IncomeCalendarQuery) =>
-      service.getIncomeCalendar(query),
+      service.getIncomeCalendar(assertIncomeCalendarQuery(query)),
   );
   secureHandle(
-    "income-calendar:export",
+    IPC_CHANNELS.incomeCalendarExport,
     async (_event, query: IncomeCalendarQuery) => {
-      const view = await service.getIncomeCalendar(query);
+      const canonicalQuery = assertIncomeCalendarQuery(query);
+      const view = await service.getIncomeCalendar(canonicalQuery);
       const result = await dialog.showSaveDialog({
         title: "导出收益日历",
-        defaultPath: `投资研究实验室-收益日历-${query.month}-${timestamp()}.xlsx`,
+        defaultPath: `投资研究实验室-收益日历-${canonicalQuery.month}-${timestamp()}.xlsx`,
         filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
       });
       if (result.canceled || !result.filePath) return { cancelled: true };
-      writeFileSync(result.filePath, await buildIncomeCalendarWorkbook(view));
-      database.log("info", `已导出 ${query.month} 收益日历`);
+      await writeFile(result.filePath, await buildIncomeCalendarWorkbook(view));
+      database.log("info", `已导出 ${canonicalQuery.month} 收益日历`);
       return { cancelled: false, path: result.filePath };
     },
   );
   secureHandle(
-    "ledger:preview",
+    IPC_CHANNELS.ledgerPreview,
     (_event, input: LedgerEntryInput, replacingEntryId?: string) =>
-      service.previewLedger(input, replacingEntryId),
+      service.previewLedger(
+        assertLedgerEntryInput(input),
+        replacingEntryId === undefined
+          ? undefined
+          : assertIdentifier(replacingEntryId, "被替换流水 ID"),
+      ),
   );
-  secureHandle("ledger:add", (_event, input: LedgerEntryInput) =>
-    service.addLedger(input),
+  secureHandle(IPC_CHANNELS.ledgerAdd, (_event, input: LedgerEntryInput) =>
+    service.addLedger(assertLedgerEntryInput(input)),
   );
   secureHandle(
-    "ledger:correct",
+    IPC_CHANNELS.ledgerCorrect,
     (_event, entryId: string, input: LedgerEntryInput) =>
-      service.correctLedger(entryId, input),
+      service.correctLedger(
+        assertIdentifier(entryId, "流水 ID"),
+        assertLedgerEntryInput(input),
+      ),
   );
   secureHandle(
-    "ledger:reverse",
+    IPC_CHANNELS.ledgerReverse,
     (_event, entryId: string, reason: string) =>
-      service.reverseLedger(entryId, reason),
+      service.reverseLedger(
+        assertIdentifier(entryId, "流水 ID"),
+        assertReversalReason(reason),
+      ),
   );
-  secureHandle("settings:get", () => database.getSettings());
+  secureHandle(IPC_CHANNELS.settings, () => service.getSettings());
 
-  secureHandle("dividends:discover", () => service.discoverPendingDividends());
-  secureHandle("dividends:list", () => service.listPendingDividends());
+  secureHandle(IPC_CHANNELS.dividendsDiscover, () => service.discoverPendingDividends());
+  secureHandle(IPC_CHANNELS.dividendsList, () => service.listPendingDividends());
   secureHandle(
-    "dividends:confirm",
+    IPC_CHANNELS.dividendsConfirm,
     (_event, id: string, input: ConfirmPendingDividendInput) =>
-      service.confirmPendingDividend(id, input),
+      service.confirmPendingDividend(
+        assertIdentifier(id, "待确认分红 ID"),
+        assertConfirmPendingDividendInput(input),
+      ),
   );
-  secureHandle("dividends:ignore", (_event, id: string) =>
-    service.ignorePendingDividend(id),
-  );
-
-  // P1：证券级停复牌证据管理（手工录入/列出/删除）。
-  secureHandle("interruptions:list", (_event, symbol?: string) =>
-    service.listTradingInterruptions(symbol),
-  );
-  secureHandle("interruptions:add", (_event, input) =>
-    service.addTradingInterruption(input),
-  );
-  secureHandle("interruptions:delete", (_event, input) =>
-    service.deleteTradingInterruption(input),
+  secureHandle(IPC_CHANNELS.dividendsIgnore, (_event, id: string) =>
+    service.ignorePendingDividend(assertIdentifier(id, "待确认分红 ID")),
   );
 
-  secureHandle("backup:export", async () => {
+  // 证券级停复牌证据管理（手工录入/列出/删除）。
+  secureHandle(IPC_CHANNELS.interruptionsList, (_event, symbol?: string) =>
+    service.listTradingInterruptions(assertOptionalSymbol(symbol)),
+  );
+  secureHandle(IPC_CHANNELS.interruptionsAdd, (_event, input) =>
+    service.addTradingInterruption(assertTradingInterruptionInput(input)),
+  );
+  secureHandle(IPC_CHANNELS.interruptionsDelete, (_event, input) =>
+    service.deleteTradingInterruption(assertDeleteInterruptionInput(input)),
+  );
+
+  secureHandle(IPC_CHANNELS.backupExport, async () => {
     const result = await dialog.showSaveDialog({
       title: "导出 JSON 备份",
       defaultPath: `投资研究实验室-backup-${timestamp()}.json`,
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
-    writeFileSync(
+    await writeFile(
       result.filePath,
       JSON.stringify(database.exportBackup(), null, 2),
       "utf8",
@@ -329,7 +372,7 @@ function registerIpc(): void {
     return { cancelled: false, path: result.filePath };
   });
 
-  secureHandle("backup:restore", async () => {
+  secureHandle(IPC_CHANNELS.backupRestore, async () => {
     const selected = await dialog.showOpenDialog({
       title: "选择 JSON 备份",
       properties: ["openFile"],
@@ -439,14 +482,14 @@ function registerIpc(): void {
     };
   });
 
-  secureHandle("logs:export", async () => {
+  secureHandle(IPC_CHANNELS.logsExport, async () => {
     const result = await dialog.showSaveDialog({
       title: "导出运行日志",
       defaultPath: `投资研究实验室-log-${timestamp()}.txt`,
       filters: [{ name: "Text", extensions: ["txt"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
-    writeFileSync(result.filePath, database.getLogs(), "utf8");
+    await writeFile(result.filePath, database.getLogs(), "utf8");
     return { cancelled: false, path: result.filePath };
   });
 }

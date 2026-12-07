@@ -23,6 +23,7 @@ import { useActiveExperiment } from "./backtest/useActiveExperiment";
 import { useBacktestWorkspace } from "./backtest/useBacktestWorkspace";
 import { useMarketBars } from "./backtest/useMarketBars";
 import { securityTypeForInstrument } from "../../../shared/instruments";
+import { AppError } from "../../../shared/apiError";
 import { beijingTimestamp } from "./_shared/format";
 
 const BacktestChartPanel = lazy(() =>
@@ -182,11 +183,21 @@ export function BacktestPage() {
 
   useEffect(() => {
     if (!active.error || !activeExperimentId) return;
-    const failedExperimentId = activeExperimentId;
     const reason =
       active.error instanceof Error
         ? active.error.message
         : String(active.error);
+    // 只有"确实不存在"才清除工作区引用；网络/数据库抖动属于可重试故障，
+    // 清除引用会被自动保存写盘，等于永久丢失用户当前实验。
+    const missing =
+      active.error instanceof AppError && active.error.code === "NOT_FOUND";
+    if (!missing) {
+      setActiveExperimentError(
+        `当前实验暂时无法读取，已保留工作区引用，可稍后重试：${reason}`,
+      );
+      return;
+    }
+    const failedExperimentId = activeExperimentId;
     setActiveExperimentError(
       `当前实验不存在或无法读取。已清除失效的工作区引用：${reason}`,
     );

@@ -3,70 +3,79 @@ import type {
   BacktestRequest,
   BacktestWorkspaceState,
   ConfirmPendingDividendInput,
-  DesktopApi,
+  DesktopBridge,
   IncomeCalendarQuery,
   LedgerEntryInput,
   LedgerQuery,
 } from "../shared/contracts";
+import { IPC_CHANNELS } from "../shared/ipcChannels";
 
-const api: DesktopApi = {
-  health: () => ipcRenderer.invoke("app:health"),
-  checkDataSources: () => ipcRenderer.invoke("data-sources:check"),
-  listAStocks: () => ipcRenderer.invoke("stocks:list"),
-  listEtfs: () => ipcRenderer.invoke("etfs:list"),
+/**
+ * preload 只做通道转发，不判断业务结果。
+ *
+ * 每个方法返回主进程的 `ApiEnvelope`；解包与错误码由 renderer 侧的 api client
+ * 完成。这样错误码不需要跨越 contextBridge（自定义 Error 子类在桥接时会丢失
+ * 除 message 以外的字段）。
+ */
+const bridge: DesktopBridge = {
+  health: () => ipcRenderer.invoke(IPC_CHANNELS.appHealth),
+  checkDataSources: () => ipcRenderer.invoke(IPC_CHANNELS.dataSources),
+  listAStocks: () => ipcRenderer.invoke(IPC_CHANNELS.stocks),
+  listEtfs: () => ipcRenderer.invoke(IPC_CHANNELS.etfs),
   runBacktest: (request: BacktestRequest) =>
-    ipcRenderer.invoke("backtest:run", request),
+    ipcRenderer.invoke(IPC_CHANNELS.backtestRun, request),
   listBacktestExperiments: () =>
-    ipcRenderer.invoke("backtest:experiments:list"),
+    ipcRenderer.invoke(IPC_CHANNELS.backtestExperiments),
   getBacktestExperiment: (experimentId: string) =>
-    ipcRenderer.invoke("backtest:experiment:get", experimentId),
+    ipcRenderer.invoke(IPC_CHANNELS.backtestExperiment, experimentId),
   deleteBacktestExperiment: (experimentId: string) =>
-    ipcRenderer.invoke("backtest:experiment:delete", experimentId),
+    ipcRenderer.invoke(IPC_CHANNELS.backtestExperimentDelete, experimentId),
   getBacktestDetail: (backtestId: string) =>
-    ipcRenderer.invoke("backtest:detail", backtestId),
-  getBacktestWorkspace: () => ipcRenderer.invoke("backtest:workspace:get"),
+    ipcRenderer.invoke(IPC_CHANNELS.backtestDetail, backtestId),
+  getBacktestWorkspace: () => ipcRenderer.invoke(IPC_CHANNELS.backtestWorkspace),
   saveBacktestWorkspace: (state: BacktestWorkspaceState) =>
-    ipcRenderer.invoke("backtest:workspace:save", state),
+    ipcRenderer.invoke(IPC_CHANNELS.backtestWorkspaceSave, state),
   exportBacktestExperiment: (experimentId: string) =>
-    ipcRenderer.invoke("backtest:experiment:export", experimentId),
-  getPositionsOverview: () => ipcRenderer.invoke("positions:overview"),
-  refreshPositionsMarket: () => ipcRenderer.invoke("positions:refresh"),
-  exportPositions: () => ipcRenderer.invoke("positions:export"),
+    ipcRenderer.invoke(IPC_CHANNELS.backtestExperimentExport, experimentId),
+  getPositionsOverview: () => ipcRenderer.invoke(IPC_CHANNELS.positionsOverview),
+  refreshPositionsMarket: () => ipcRenderer.invoke(IPC_CHANNELS.positionsRefresh),
+  exportPositions: () => ipcRenderer.invoke(IPC_CHANNELS.positionsExport),
   queryLedger: (query: LedgerQuery) =>
-    ipcRenderer.invoke("ledger:query", query),
+    ipcRenderer.invoke(IPC_CHANNELS.ledgerQuery, query),
   exportLedger: (query: LedgerQuery) =>
-    ipcRenderer.invoke("ledger:export", query),
+    ipcRenderer.invoke(IPC_CHANNELS.ledgerExport, query),
   getIncomeCalendar: (query: IncomeCalendarQuery) =>
-    ipcRenderer.invoke("income-calendar:get", query),
+    ipcRenderer.invoke(IPC_CHANNELS.incomeCalendar, query),
   exportIncomeCalendar: (query: IncomeCalendarQuery) =>
-    ipcRenderer.invoke("income-calendar:export", query),
+    ipcRenderer.invoke(IPC_CHANNELS.incomeCalendarExport, query),
   previewLedger: (input: LedgerEntryInput, replacingEntryId?: string) =>
-    ipcRenderer.invoke("ledger:preview", input, replacingEntryId),
+    ipcRenderer.invoke(IPC_CHANNELS.ledgerPreview, input, replacingEntryId),
   addLedger: (input: LedgerEntryInput) =>
-    ipcRenderer.invoke("ledger:add", input),
+    ipcRenderer.invoke(IPC_CHANNELS.ledgerAdd, input),
   getLedgerRecord: (entryId: string) =>
-    ipcRenderer.invoke("ledger:record:get", entryId),
+    ipcRenderer.invoke(IPC_CHANNELS.ledgerRecord, entryId),
   correctLedger: (entryId: string, input: LedgerEntryInput) =>
-    ipcRenderer.invoke("ledger:correct", entryId, input),
+    ipcRenderer.invoke(IPC_CHANNELS.ledgerCorrect, entryId, input),
   reverseLedger: (entryId: string, reason: string) =>
-    ipcRenderer.invoke("ledger:reverse", entryId, reason),
-  getSettings: () => ipcRenderer.invoke("settings:get"),
-  getDiagnostics: () => ipcRenderer.invoke("diagnostics:get"),
-  exportBackup: () => ipcRenderer.invoke("backup:export"),
-  restoreBackup: () => ipcRenderer.invoke("backup:restore"),
-  exportLogs: () => ipcRenderer.invoke("logs:export"),
-  discoverPendingDividends: () => ipcRenderer.invoke("dividends:discover"),
-  listPendingDividends: () => ipcRenderer.invoke("dividends:list"),
+    ipcRenderer.invoke(IPC_CHANNELS.ledgerReverse, entryId, reason),
+  getSettings: () => ipcRenderer.invoke(IPC_CHANNELS.settings),
+  getDiagnostics: () => ipcRenderer.invoke(IPC_CHANNELS.diagnostics),
+  exportBackup: () => ipcRenderer.invoke(IPC_CHANNELS.backupExport),
+  restoreBackup: () => ipcRenderer.invoke(IPC_CHANNELS.backupRestore),
+  exportLogs: () => ipcRenderer.invoke(IPC_CHANNELS.logsExport),
+  discoverPendingDividends: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.dividendsDiscover),
+  listPendingDividends: () => ipcRenderer.invoke(IPC_CHANNELS.dividendsList),
   confirmPendingDividend: (id: string, input: ConfirmPendingDividendInput) =>
-    ipcRenderer.invoke("dividends:confirm", id, input),
+    ipcRenderer.invoke(IPC_CHANNELS.dividendsConfirm, id, input),
   ignorePendingDividend: (id: string) =>
-    ipcRenderer.invoke("dividends:ignore", id),
+    ipcRenderer.invoke(IPC_CHANNELS.dividendsIgnore, id),
   listTradingInterruptions: (symbol?: string) =>
-    ipcRenderer.invoke("interruptions:list", symbol),
+    ipcRenderer.invoke(IPC_CHANNELS.interruptionsList, symbol),
   addTradingInterruption: (input) =>
-    ipcRenderer.invoke("interruptions:add", input),
+    ipcRenderer.invoke(IPC_CHANNELS.interruptionsAdd, input),
   deleteTradingInterruption: (input) =>
-    ipcRenderer.invoke("interruptions:delete", input),
+    ipcRenderer.invoke(IPC_CHANNELS.interruptionsDelete, input),
 };
 
-contextBridge.exposeInMainWorld("desktop", api);
+contextBridge.exposeInMainWorld("desktop", bridge);

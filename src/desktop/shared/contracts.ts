@@ -1,3 +1,5 @@
+import type { ApiEnvelope } from "./apiError";
+
 export type EntryType =
   | "buy"
   | "sell"
@@ -1035,8 +1037,13 @@ export interface DesktopApi {
   }): Promise<void>;
 }
 
-declare global {
-  interface Window {
-    desktop?: DesktopApi;
-  }
-}
+/**
+ * preload 实际暴露的桥接对象：方法签名与 DesktopApi 一致，但返回值是信封。
+ * renderer 侧的 `api`（renderer/src/api/client.ts）负责解包并把失败转成 ApiError，
+ * 因而 UI 代码继续按"成功返回值 / 抛异常"的常规方式编写。
+ */
+export type DesktopBridge = {
+  [K in keyof DesktopApi]: (
+    ...args: Parameters<DesktopApi[K]>
+  ) => Promise<ApiEnvelope<Awaited<ReturnType<DesktopApi[K]>>>>;
+};
