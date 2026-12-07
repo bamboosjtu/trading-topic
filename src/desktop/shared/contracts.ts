@@ -243,6 +243,11 @@ export interface BacktestResult {
   strategyKey: string;
   metrics: BacktestMetrics;
   transactions: BacktestTransaction[];
+  /**
+   * 与主结果在同一次遍历中生成的逐笔明细。
+   * 详情弹窗与 XLSX 直接复用这些行，不再二次聚合；旧快照可缺省。
+   */
+  detailRows?: SimpleBacktestRow[];
   equityCurve: EquityPoint[];
   /** 回测使用的不复权收盘价快照，用于审计明细与结果复现。 */
   priceSeries: PricePoint[];

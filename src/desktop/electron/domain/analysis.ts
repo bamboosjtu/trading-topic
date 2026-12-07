@@ -16,7 +16,6 @@ import type {
   SimpleBacktestResult,
   SimpleBacktestRow,
 } from "../../shared/contracts";
-import { strictBacktestDataQuality } from "./backtestDataQuality";
 import { drawdownProfile, roundMoney, xirr } from "./finance";
 
 /** 内部股数保留 6 位小数，界面按需显示 2 位，避免长期累计漂移。 */
@@ -106,6 +105,11 @@ function monthsBetween(startDate: string, endDate: string): string[] {
   return result;
 }
 
+export type ComputedBacktestResult = Omit<
+  BacktestResult,
+  "interruptionsUsed" | "dataQuality"
+>;
+
 export function simulateBacktest(
   input: BacktestRequest,
   symbol: string,
@@ -120,7 +124,7 @@ export function simulateBacktest(
     id: randomUUID(),
     createdAt: new Date().toISOString(),
   },
-): BacktestResult {
+): ComputedBacktestResult {
   assertBacktestRequest(input);
   const prices = priceRows
     .filter((row) => row.date >= input.startDate && row.date <= input.endDate)
@@ -199,10 +203,45 @@ export function simulateBacktest(
   const totalCash = () => roundMoney(dcaCash + dividendCash);
   let totalContribution = 0;
   let totalDividend = 0;
+  // 明细行与主结果在同一次遍历中生成：汇总与明细若各自聚合，任何一侧的口径
+  // 修改都不会被另一侧发现。
+  let cumulativeInvestment = 0;
+  let pendingContribution = 0;
   const holdingsHistory: Array<{ date: string; shares: number }> = [];
   const transactions: BacktestTransaction[] = [];
+  const detailRows: SimpleBacktestRow[] = [];
   const equityCurve: EquityPoint[] = [];
   const cashflows: Array<{ date: string; amount: number }> = [];
+
+  const recordDetail = (
+    transaction: BacktestTransaction,
+    event: SimpleBacktestRow["event"],
+    price: number,
+    openingCash: number,
+    extras: Partial<SimpleBacktestRow> = {},
+  ): void => {
+    const marketValue = roundMoney(shares * price);
+    const endingCash = transaction.cashAfter;
+    detailRows.push({
+      date: transaction.date,
+      event,
+      openingCash: roundMoney(openingCash),
+      price,
+      shares: event === "dividend" ? 0 : roundShares(transaction.quantity),
+      cumulativeShares: roundShares(shares),
+      externalContribution: 0,
+      cumulativeContribution: roundMoney(totalContribution),
+      tradeAmount: 0,
+      cumulativeInvestment: roundMoney(cumulativeInvestment),
+      cumulativeDividend: roundMoney(totalDividend),
+      endingCash: roundMoney(endingCash),
+      returnRate:
+        totalContribution > 0
+          ? (marketValue + endingCash) / totalContribution - 1
+          : 0,
+      ...extras,
+    });
+  };
 
   // 构建剔除外部投入的标的总收益净值。每日收益率 =
   // (close × 送转因子 + 当日每股现金分红) / 前收 - 1，
@@ -224,7 +263,7 @@ export function simulateBacktest(
       const addedShares = roundShares(entitledShares * ratio);
       if (addedShares <= 0) continue;
       shares = roundShares(shares + addedShares);
-      transactions.push({
+      const adjustment: BacktestTransaction = {
         date: row.date,
         type: "share_adjustment",
         quantity: addedShares,
@@ -232,6 +271,10 @@ export function simulateBacktest(
         amount: 0,
         fee: 0,
         cashAfter: totalCash(),
+        shareRatio: event.transferRatio + event.bonusRatio,
+      };
+      transactions.push(adjustment);
+      recordDetail(adjustment, "share_adjustment", row.close, totalCash(), {
         shareRatio: event.transferRatio + event.bonusRatio,
       });
     }
@@ -247,7 +290,7 @@ export function simulateBacktest(
       if (amount <= 0) continue;
       dividendCash = roundMoney(dividendCash + amount);
       totalDividend = roundMoney(totalDividend + amount);
-      transactions.push({
+      const dividendTransaction: BacktestTransaction = {
         date: row.date,
         type: "dividend",
         quantity: entitledShares,
@@ -255,14 +298,28 @@ export function simulateBacktest(
         amount,
         fee: 0,
         cashAfter: totalCash(),
-      });
+      };
+      transactions.push(dividendTransaction);
+      recordDetail(
+        dividendTransaction,
+        "dividend",
+        row.close,
+        totalCash() - amount,
+        {
+          dividendPerShare: event.perShare,
+          dividendAmount: amount,
+        },
+      );
 
       const tradeAmount = dividendCash;
       const quantity = roundShares(tradeAmount / row.close);
       if (quantity > 0) {
         shares = roundShares(shares + quantity);
         dividendCash = 0;
-        transactions.push({
+        cumulativeInvestment = roundMoney(
+          cumulativeInvestment + tradeAmount,
+        );
+        const reinvestTransaction: BacktestTransaction = {
           date: row.date,
           type: "dividend_reinvest",
           quantity,
@@ -270,7 +327,15 @@ export function simulateBacktest(
           amount: tradeAmount,
           fee: 0,
           cashAfter: totalCash(),
-        });
+        };
+        transactions.push(reinvestTransaction);
+        recordDetail(
+          reinvestTransaction,
+          "dividend_reinvest",
+          row.close,
+          totalCash() + tradeAmount,
+          { tradeAmount },
+        );
       }
     }
 
@@ -279,6 +344,7 @@ export function simulateBacktest(
       const amount = input.monthlyAmount * contributionCount;
       dcaCash = roundMoney(dcaCash + amount);
       totalContribution = roundMoney(totalContribution + amount);
+      pendingContribution = roundMoney(pendingContribution + amount);
       cashflows.push({ date: row.date, amount: -amount });
       transactions.push({
         date: row.date,
@@ -296,7 +362,10 @@ export function simulateBacktest(
       if (quantity > 0) {
         shares = roundShares(shares + quantity);
         dcaCash = 0;
-        transactions.push({
+        cumulativeInvestment = roundMoney(
+          cumulativeInvestment + tradeAmount,
+        );
+        const buyTransaction: BacktestTransaction = {
           date: row.date,
           type: "buy",
           quantity,
@@ -304,7 +373,19 @@ export function simulateBacktest(
           amount: tradeAmount,
           fee: 0,
           cashAfter: totalCash(),
-        });
+        };
+        transactions.push(buyTransaction);
+        recordDetail(
+          buyTransaction,
+          "buy",
+          row.close,
+          totalCash() + tradeAmount,
+          {
+            externalContribution: pendingContribution,
+            tradeAmount,
+          },
+        );
+        pendingContribution = 0;
       }
     }
 
@@ -378,17 +459,13 @@ export function simulateBacktest(
     transactions,
     equityCurve,
     priceSeries: prices,
+    detailRows,
     chartData: {
       status: "unavailable",
       reason: "本次结果没有前复权 OHLCV 快照",
     },
     warnings,
     provenance,
-    // P1：simulateBacktest 不直接知道停复牌证据；由 appService 在调用后填充。
-    // 这里给空数组作为默认值，避免回测结果对象缺少必要字段。
-    interruptionsUsed: [],
-    // 领域计算默认只描述计算本身；服务层会用本次行情证据覆盖该值。
-    dataQuality: strictBacktestDataQuality(),
     createdAt: experimentContext.createdAt,
   };
 }
@@ -400,12 +477,50 @@ export function simulateBacktest(
  * 因而与用户当时看到的结果使用完全相同的数据快照。
  */
 export function backtestResultToSimpleResult(
-  backtest: BacktestResult,
+  backtest: Omit<BacktestResult, "interruptionsUsed" | "dataQuality">,
 ): SimpleBacktestResult {
   const prices = [...(backtest.priceSeries ?? [])].sort((a, b) =>
     a.date.localeCompare(b.date),
   );
   const pricesByDate = new Map(prices.map((row) => [row.date, row.close]));
+
+  // 新产生的回测结果在计算时已同步生成明细行，这里直接复用，不再第二次聚合。
+  // 只有缺少 detailRows 的旧 fixture / 历史快照才回放到下面的兼容分支。
+  if (backtest.detailRows?.length) {
+    const rows = backtest.detailRows;
+    const last = rows[rows.length - 1];
+    const lastPrice =
+      prices.at(-1)?.close ??
+      [...backtest.transactions].reverse().find((item) => item.price > 0)
+        ?.price ??
+      0;
+    const endingShares = last.cumulativeShares;
+    const endingCost = last.cumulativeContribution;
+    const endingMarketValue = roundMoney(endingShares * lastPrice);
+    const endingCash = backtest.metrics.endingCash;
+    return {
+      symbol: backtest.symbol,
+      name: backtest.name,
+      requestedStartDate: backtest.requestedStartDate,
+      actualStartDate: backtest.actualStartDate,
+      actualEndDate: backtest.actualEndDate,
+      monthlyAmount: backtest.monthlyAmount,
+      buyDay: backtest.buyDay,
+      rows,
+      endingShares,
+      endingCost,
+      endingInvestment: last.cumulativeInvestment,
+      endingMarketValue,
+      endingCash,
+      totalDividendAmount: last.cumulativeDividend,
+      returnRate:
+        endingCost > 0
+          ? (endingMarketValue + endingCash) / endingCost - 1
+          : 0,
+      warnings: backtest.warnings,
+    };
+  }
+
   const rows: SimpleBacktestRow[] = [];
   let cumulativeShares = 0;
   let cumulativeContribution = 0;

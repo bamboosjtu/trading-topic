@@ -1045,3 +1045,52 @@ describe("backtestResultToSimpleResult R1 回测明细", () => {
     expect(result.endingInvestment).toBe(16_250);
   });
 });
+
+describe("回测明细与汇总同源", () => {
+  it("detailRows 由 simulateBacktest 单次遍历生成，且与汇总指标一致", () => {
+    const result = simulateBacktest(
+      {
+        symbols: ["601398"],
+        startDate: "2024-01-01",
+        endDate: "2024-03-01",
+        monthlyAmount: 1_000,
+        buyDay: 1,
+      },
+      "601398",
+      "工商银行",
+      [
+        { date: "2024-01-02", close: 10 },
+        { date: "2024-02-01", close: 12 },
+        { date: "2024-02-02", close: 12 },
+        { date: "2024-03-01", close: 11 },
+      ],
+      [
+        {
+          date: "2024-02-02",
+          recordDate: "2024-01-31",
+          paymentDate: null,
+          perShare: 0.5,
+          transferRatio: 0,
+          bonusRatio: 0,
+          status: "实施",
+        },
+      ],
+      [],
+    );
+
+    expect(result.detailRows?.length).toBeGreaterThan(0);
+    const detail = backtestResultToSimpleResult(result);
+
+    // 明细不再二次聚合：详情行就是计算时产出的同一批行。
+    expect(detail.rows).toEqual(result.detailRows);
+    const last = detail.rows.at(-1)!;
+    expect(detail.endingShares).toBe(last.cumulativeShares);
+    expect(detail.endingCost).toBe(result.metrics.totalContribution);
+    expect(detail.endingInvestment).toBe(last.cumulativeInvestment);
+    expect(detail.totalDividendAmount).toBe(result.metrics.totalDividend);
+    // 汇总的期末资产 = 明细末行的市值 + 现金。
+    expect(detail.endingMarketValue + detail.endingCash).toBe(
+      result.metrics.endingAsset,
+    );
+  });
+});

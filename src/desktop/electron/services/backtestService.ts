@@ -412,7 +412,7 @@ export class BacktestService {
             },
           ]
         : [];
-      const result = simulateBacktest(
+      const computed = simulateBacktest(
         effectiveRequest,
         symbol,
         names.get(symbol) ?? symbol,
@@ -421,6 +421,16 @@ export class BacktestService {
         [priceProvenance, dividends.provenance, ...chartSource],
         { id: experimentId, createdAt },
       );
+      // 停复牌证据与数据质量等级由本层注入：领域函数不再伪造默认值。
+      const result: BacktestResult = {
+        ...computed,
+        interruptionsUsed: interruptions,
+        dataQuality: backtestDataQualityFromMarketEvidence(
+          prices.issues,
+          prices.officialCalendarYears,
+          prices.uncoveredCalendarYears,
+        ),
+      };
       // 实验保留用户原始请求；共同截止时间单独由 experiment 记录。
       result.requestedStartDate = canonicalRequest.startDate;
       result.requestedEndDate = canonicalRequest.endDate;
@@ -461,13 +471,8 @@ export class BacktestService {
       )) {
         result.warnings.push(`回测行情完整性问题：${issue.message}`);
       }
-      // 保存本次回测使用过的证券级停复牌证据，便于复现"交易所开市但证券停牌"。
-      result.interruptionsUsed = interruptions;
-      result.dataQuality = backtestDataQualityFromMarketEvidence(
-        prices.issues,
-        prices.officialCalendarYears,
-        prices.uncoveredCalendarYears,
-      );
+      // 保存本次回测使用过的证券级停复牌证据在构造 result 时完成，
+      // 这里只补充行情 warning 与图表范围。
       results.push(result);
     }
     const actualStartDates = new Set(
