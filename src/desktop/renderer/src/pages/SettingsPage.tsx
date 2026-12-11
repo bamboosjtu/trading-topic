@@ -139,7 +139,7 @@ function DataSourceHealthSection() {
         <div>
           <div>{value.detail}</div>
           {value.fallbackReason ? (
-            <div>主源失败：{value.fallbackReason}</div>
+            <div>来源切换原因：{value.fallbackReason}</div>
           ) : null}
           <span className="tabular-nums">{value.latencyMs} ms</span>
         </div>

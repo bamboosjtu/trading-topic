@@ -84,6 +84,8 @@ describe("回测 XLSX 导出", () => {
       result("601939", "建设银行", 3),
       result("601398", "工商银行", 3),
     ];
+    results[0].metrics.xirr = 0;
+    results[1].metrics.xirr = null;
     const output = await buildBacktestWorkbook({
       experimentId: "experiment-1",
       createdAt: "2026-07-24T00:00:00Z",
@@ -103,6 +105,8 @@ describe("回测 XLSX 导出", () => {
     });
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(output.buffer);
+    expect(workbook.worksheets[0]?.getCell("M2").value).toBe(0);
+    expect(workbook.worksheets[0]?.getCell("M3").value).toBeNull();
 
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
       "回测结果对比",

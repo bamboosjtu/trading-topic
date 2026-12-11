@@ -1,26 +1,19 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { validateBackup } from "./domain/backupValidation";
+import { readBackupFile } from "./storage/backupFile";
 
 interface WorkerInput {
-  fileContent: string;
+  filePath: string;
   schemaVersion: number;
   schemaFingerprint: string;
 }
 
-const { fileContent, schemaVersion, schemaFingerprint } =
-  workerData as WorkerInput;
+const { filePath, schemaVersion, schemaFingerprint } = workerData as WorkerInput;
 
-try {
-  const payload = JSON.parse(fileContent) as unknown;
-  const validated = validateBackup(
-    payload,
-    schemaVersion,
-    schemaFingerprint,
-  );
-  parentPort?.postMessage({ success: true, data: validated });
-} catch (error) {
-  parentPort?.postMessage({
-    success: false,
-    error: error instanceof Error ? error.message : String(error),
-  });
-}
+void readBackupFile(filePath, schemaVersion, schemaFingerprint).then(
+  (data) => parentPort?.postMessage({ success: true, data }),
+  (error: unknown) =>
+    parentPort?.postMessage({
+      success: false,
+      error: error instanceof Error ? error.message : String(error),
+    }),
+);

@@ -21,4 +21,4 @@ jobs:
           node-version: 22
       # check-market-calendar 只依赖 Node 内置模块，不需要 npm ci。
       - name: Annual calendar gate
-        run: node scripts/check-market-calendar.mjs
+        run: node scripts/check-market-calendar.mjs --watch-next-year

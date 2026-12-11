@@ -57,8 +57,9 @@ uv run --project labs jupyter lab labs
 复现银行股定投 Research：
 
 ```powershell
-uv sync --project research/bank-dca
+uv sync --frozen --project research/bank-dca
 uv run --project research/bank-dca python -m unittest discover -s research/bank-dca/tests -v
+uv run --project research/bank-dca bank-dca-fetch
 uv run --project research/bank-dca bank-dca-verify
 uv run --project research/bank-dca bank-dca-report
 ```

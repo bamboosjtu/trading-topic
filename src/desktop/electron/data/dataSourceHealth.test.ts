@@ -93,7 +93,7 @@ function dependencies(): DataSourceHealthDependencies {
       partialCoverage: false,
       unresolvedOpenIntervals: 0,
     }),
-    fetchBaiduTradingSuspensions: vi.fn().mockResolvedValue({
+    fetchSuspensionBackup: vi.fn().mockResolvedValue({
       rows: [
         {
           symbol: "603221",
@@ -116,6 +116,16 @@ function dependencies(): DataSourceHealthDependencies {
 }
 
 describe("checkDataSourceHealth", () => {
+  it("备用源即使返回非空数组，也必须命中已核对的停牌区间", async () => {
+    const deps = dependencies();
+    const original = await deps.fetchSuspensionBackup(["603221"], "2026-08-03", "2026-08-06");
+    vi.mocked(deps.fetchSuspensionBackup).mockResolvedValue({
+      ...original, rows: original.rows.map(row => ({ ...row, endDate: "2026-08-06" })),
+    });
+    const result = await checkDataSourceHealth(deps);
+    expect(result.status).toBe("unavailable");
+    expect(result.items.find(item => item.id === "stock_suspension_backup")?.detail).toContain("闭合区间");
+  });
   it("八项产品能力都通过时返回 available，并分别验证停复牌主备源", async () => {
     const deps = dependencies();
     const result = await checkDataSourceHealth(deps);
@@ -130,7 +140,7 @@ describe("checkDataSourceHealth", () => {
       "stock_corporate_actions",
       "etf_corporate_actions",
       "eastmoney_suspensions",
-      "baidu_suspensions",
+      "stock_suspension_backup",
     ]);
     expect(result.items.slice(-2)).toEqual([
       expect.objectContaining({
@@ -139,7 +149,7 @@ describe("checkDataSourceHealth", () => {
         detail: expect.stringContaining("1 条"),
       }),
       expect.objectContaining({
-        id: "baidu_suspensions",
+        id: "stock_suspension_backup",
         status: "available",
         detail: expect.stringContaining("独立备用源"),
       }),
@@ -149,7 +159,7 @@ describe("checkDataSourceHealth", () => {
       "2026-08-03",
       "2026-08-06",
     );
-    expect(deps.fetchBaiduTradingSuspensions).toHaveBeenCalledWith(
+    expect(deps.fetchSuspensionBackup).toHaveBeenCalledWith(
       ["603221"],
       "2026-08-03",
       "2026-08-06",
@@ -231,7 +241,7 @@ describe("checkDataSourceHealth", () => {
       detail: "东方财富停复牌 HTTP 503",
     });
     expect(
-      result.items.find((item) => item.id === "baidu_suspensions"),
+      result.items.find((item) => item.id === "stock_suspension_backup"),
     ).toMatchObject({ status: "available" });
   });
 

@@ -16,6 +16,8 @@ venv/
 env/
 venv-finance/
 *venv*/
+tmp/
+temp/
 
 # ─── Jupyter Notebook ─────────────────────────────────
 .ipynb_checkpoints/

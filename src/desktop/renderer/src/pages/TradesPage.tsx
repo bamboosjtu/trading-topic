@@ -457,7 +457,7 @@ export function TradesPage() {
     <div className="live-page trades-page">
       <LivePageHeader
         title="交易流水"
-        description="手工记录股票与 ETF 的买入、卖出和分红事实；投资收益由统一现金流口径重建。"
+        description="手工记录股票与 ETF 的买入、卖出和分红。分红到账和随后买入分别按各自业务日计入现金流。"
         actions={
           <>
             <span className="live-cutoff">

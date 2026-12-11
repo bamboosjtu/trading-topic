@@ -33,7 +33,10 @@ import {
   fetchMarketPrices,
 } from "../data/marketDataProvider";
 import { LocalDatabase } from "../storage/database";
+import { validateBackup } from "../domain/backupValidation";
 import { AppService } from "./appService";
+import { simulateBacktest } from "../domain/analysis";
+import { strictBacktestDataQuality } from "../domain/backtestDataQuality";
 
 vi.mock("../data/stockUniverse", () => ({
   fetchAStockUniverse: vi.fn(),
@@ -50,6 +53,7 @@ vi.mock("../data/tradingSuspensions", () => ({
   EASTMONEY_FUND_ANNOUNCEMENT_SUSPEND_SOURCE:
     "eastmoney_fund_announcement_suspend",
   BAIDU_SUSPEND_SOURCE: "baidu_financecalendar_notify_suspend",
+  fetchSuspensionBackup: vi.fn(),
   AUTOMATIC_SUSPEND_SOURCES: [
     "eastmoney_datacenter_RPT_CUSTOM_SUSPEND_DATA_INTERFACE",
     "eastmoney_datacenter_RPT_STOCKCALENDAR_event_023",
@@ -530,6 +534,22 @@ describe("AppService 股票目录", () => {
 });
 
 describe("AppService 回测试验", () => {
+  it("旧单日实验的列表、详情和导出共用缺值口径，原始快照可审计", async () => {
+    const { service, database } = await serviceWithDatabase();
+    const date = "2024-03-04";
+    const request = { symbols: ["601398"], startDate: date, endDate: date, monthlyAmount: 1000, buyDay: 4 };
+    const computed = simulateBacktest(request, "601398", "工商银行", [{ date, close: 10 }], [], []);
+    computed.metrics.xirr = 0.00005;
+    const dataQuality = strictBacktestDataQuality();
+    database.saveBacktestExperimentWithMarketData({
+      experimentId: computed.experimentId, createdAt: computed.createdAt, request, dataCutoff: date,
+      caliberVersion: BACKTEST_CALIBER_VERSION, status: "completed", dataQuality,
+      results: [{ ...computed, interruptionsUsed: [], dataQuality }],
+    }, []);
+    expect(service.listBacktestExperiments()[0].bestXirr).toBeNull();
+    expect(service.getBacktestExperiment(computed.experimentId).results[0].metrics.xirr).toBeNull();
+    expect(database.exportBackup().backtestExperiments[0].results[0].metrics.xirr).toBe(0.00005);
+  });
   it("每次运行返回并保存新的不可变实验", async () => {
     const { service, database } = await serviceWithDatabase();
     seedStockUniverse(database,
@@ -605,7 +625,14 @@ describe("AppService 回测试验", () => {
     };
 
     const first = await service.runBacktest(request);
+    vi.mocked(fetchAdjustedBars).mockRejectedValueOnce(new Error("前复权源暂时不可用"));
     const second = await service.runBacktest(request);
+    const degraded = service.getBacktestExperiment(second.experimentId);
+    expect(degraded.status).toBe("completed");
+    expect(degraded.results[0].metrics).toEqual(first.results[0].metrics);
+    expect(degraded.results[0].chartData).toMatchObject({
+      status: "error", message: expect.stringContaining("前复权源暂时不可用"),
+    });
 
     expect(first.experimentId).not.toBe(second.experimentId);
     expect(first.results[0].experimentId).toBe(first.experimentId);
@@ -2158,6 +2185,84 @@ describe("AppService 分红候选确认与发现", () => {
       ...overrides,
     };
   }
+
+  it("关联买入连续修正后可恢复，也可恢复旧版遗漏来源的修正链", async () => {
+    const { service, database } = await serviceWithDatabase();
+    const { database: target } = await serviceWithDatabase();
+    const common = {
+      symbol: "601398",
+      securityType: "stock" as const,
+      businessDate: "2026-07-15",
+    };
+    const dividend = service.addLedger({ ...common, type: "dividend", amount: 30 });
+    const input = { ...common, type: "buy" as const, quantity: 3, price: 10 };
+    const original = service.addLedger({ ...input, originDividendEntryId: dividend.id });
+    const preview = service.previewLedger({ ...input, note: "第一次" }, original.id);
+    expect(preview.normalizedInput.originDividendEntryId).toBe(dividend.id);
+    const first = service.correctLedger(original.id, preview.normalizedInput);
+    const last = service.correctLedger(first.id, { ...input, note: "第二次" });
+    expect(last.originDividendEntryId).toBe(dividend.id);
+    for (const legacy of [false, true]) {
+      const payload = database.exportBackup();
+      if (legacy) {
+        for (const entry of payload.ledgerEntries.filter((row) => row.correctsEntryId)) {
+          delete entry.originDividendEntryId;
+        }
+      }
+      target.restoreBackup(
+        validateBackup(payload, target.getSchemaVersion(), target.getSchemaFingerprint()),
+      );
+      const restored = target.listLedger();
+      expect(restored).toHaveLength(6);
+      expect(
+        restored
+          .filter((row) => row.type === "buy")
+          .map((row) => row.originDividendEntryId),
+      ).toEqual([dividend.id, dividend.id, dividend.id]);
+      expect(restored.find((row) => row.id === last.id)?.correctsEntryId).toBe(first.id);
+    }
+  });
+
+  it.each(["唯一匹配", "金额不符", "多笔匹配", "原流水已冲正"])(
+    "确认候选时复核有效流水：%s",
+    async (scenario) => {
+      const { service, database } = await serviceWithDatabase();
+      const candidate = makePendingDividend({
+        paymentDate: "2026-07-15",
+        perShare: 0.3,
+        expectedAmount: 30,
+      });
+      database.insertPendingDividend(candidate);
+      const input = {
+        type: "dividend" as const,
+        symbol: candidate.symbol,
+        securityType: candidate.securityType,
+        businessDate: "2026-07-15",
+        recordDate: candidate.recordDate,
+        amount: scenario === "金额不符" ? 29 : 30,
+      };
+      const recorded = service.addLedger(input);
+      if (scenario === "多笔匹配") service.addLedger(input);
+      if (scenario === "原流水已冲正") service.reverseLedger(recorded.id, "重新核对");
+      const count = database.listLedger().length;
+      if (scenario === "多笔匹配" || scenario === "金额不符") {
+        expect(() => service.confirmPendingDividend(candidate.id, {})).toThrow("核对");
+        expect(database.getPendingDividend(candidate.id)?.status).toBe("pending");
+        expect(database.listLedger()).toHaveLength(count);
+      } else {
+        const confirmed = service.confirmPendingDividend(candidate.id, {});
+        expect(database.getPendingDividend(candidate.id)?.linkedEntryId).toBe(
+          confirmed.id,
+        );
+        expect(confirmed.amount).toBe(30);
+        if (scenario === "唯一匹配") expect(confirmed.id).toBe(recorded.id);
+        else expect(confirmed.id).not.toBe(recorded.id);
+        expect(database.listLedger()).toHaveLength(
+          count + Number(scenario === "原流水已冲正"),
+        );
+      }
+    },
+  );
 
   it("确认分红时缺少到账日且未填写实际到账日则拒绝", async () => {
     const { service, database } = await serviceWithDatabase();

@@ -7,6 +7,7 @@ import type {
 import { addDays, validDate } from "./dateUtils";
 import { roundMoney } from "./finance";
 import {
+  activeLedgerEntries,
   holdingIntervals,
   ledgerEntryAmount,
   type HoldingInterval,
@@ -84,6 +85,7 @@ export function buildDailyAttribution(
 ): DailyAttribution[] {
   // 复用公共持仓区间函数，避免与 incomeCalendarPriceRanges、positionsView 各写一套。
   const intervalsBySymbol = holdingIntervals(entries, factAsOfDate);
+  const { effective } = activeLedgerEntries(entries, factAsOfDate);
 
   const dates = new Set<string>();
   for (const [symbol, rows] of pricesBySymbol) {
@@ -102,7 +104,7 @@ export function buildDailyAttribution(
       }
     }
   }
-  for (const entry of entries) {
+  for (const entry of effective) {
     if (entry.businessDate <= factAsOfDate) dates.add(entry.businessDate);
   }
   if (
@@ -124,7 +126,7 @@ export function buildDailyAttribution(
   if (!orderedDates.length) return [];
 
   const entriesByDate = new Map<string, LedgerEntry[]>();
-  for (const entry of entries) {
+  for (const entry of effective) {
     const current = entriesByDate.get(entry.businessDate) ?? [];
     current.push(entry);
     entriesByDate.set(entry.businessDate, current);

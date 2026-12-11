@@ -129,6 +129,13 @@ export class BacktestService {
     if (!experiment) {
       throw new AppError("NOT_FOUND", "找不到回测试验");
     }
+    // 旧版会在所有现金流同日时记录二分区间的中点。只修正展示与导出投影。
+    for (const result of experiment.results) {
+      if (result.actualStartDate === result.actualEndDate ||
+          result.transactions[0]?.date === result.actualEndDate) {
+        result.metrics.xirr = null;
+      }
+    }
     return experiment;
   }
 

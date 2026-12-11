@@ -5,6 +5,7 @@ description = "可复现的银行股定投与基准比较研究包"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "lxml>=6.2.1",
     "matplotlib>=3.11.1",
     "numpy>=2.5.1",
     "pandas>=3.0.5",

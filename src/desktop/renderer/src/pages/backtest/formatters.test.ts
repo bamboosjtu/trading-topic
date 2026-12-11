@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatYearRanges } from "./formatters";
+import { formatYearRanges, percent } from "./formatters";
+
+it("不可计算的 XIRR 显示缺值，真实零收益显示百分数", () => {
+  expect(percent(null)).toBe("—");
+  expect(percent(0)).toBe("0.00%");
+});
 
 describe("formatYearRanges", () => {
   it("空数组返回空串", () => {

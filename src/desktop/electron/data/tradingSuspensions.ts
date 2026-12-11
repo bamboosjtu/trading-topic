@@ -35,12 +35,14 @@ export const EASTMONEY_FUND_ANNOUNCEMENT_SUSPEND_SOURCE =
   "eastmoney_fund_announcement_suspend";
 export const BAIDU_SUSPEND_SOURCE =
   "baidu_financecalendar_notify_suspend";
+export const QUANTSOURCE_SUSPEND_SOURCE = "quantsource_a_suspension_calendar_v2";
 export const BAIDU_SUSPEND_COVERAGE_START = "2023-01-01";
 export const AUTOMATIC_SUSPEND_SOURCES = [
   LEGACY_EASTMONEY_SUSPEND_SOURCE,
   EASTMONEY_SUSPEND_SOURCE,
   EASTMONEY_FUND_ANNOUNCEMENT_SUSPEND_SOURCE,
   BAIDU_SUSPEND_SOURCE,
+  QUANTSOURCE_SUSPEND_SOURCE,
 ] as const;
 
 interface FetchOptions {
@@ -58,6 +60,9 @@ export interface TradingSuspensionSourceResult {
   partialCoverage: boolean;
   unresolvedOpenIntervals: number;
   observedOpenIntervals?: number;
+  /** 逐日事件表只对停牌起始日在查询范围内的记录负责。 */
+  byStartDate?: boolean;
+  previousSourceError?: string;
 }
 
 export interface TradingSuspensionFetchResult
@@ -705,7 +710,147 @@ export async function fetchBaiduTradingSuspensions(
   };
 }
 
-/** 固定主备路由：东方财富新报表失败后，整段切换到独立的百度股市通源。 */
+const QUANTSOURCE_CALENDAR = "stock_cn_a_trading_suspension_calendar";
+
+function parseQuantSourceDay(
+  payload: unknown,
+  day: string,
+  wanted: ReadonlySet<string>,
+  asOf: string,
+  fetchedAt: string,
+): SecurityTradingInterruption[] {
+  const rows: SecurityTradingInterruption[] = [];
+  const eventEnds = new Map<string, string>();
+  if (!isRecord(payload) || !Array.isArray(payload.data) || !isRecord(payload.meta)) {
+    throw new Error(`QuantSource ${day} 缺少 data/meta`);
+  }
+  const { data, meta } = payload;
+  if (
+    meta.interface !== QUANTSOURCE_CALENDAR ||
+    meta.api_version !== "2" ||
+    meta.pagination !== null ||
+    meta.row_count !== data.length ||
+    meta.data_status !== (data.length ? "complete" : "empty")
+  ) {
+    throw new Error(`QuantSource ${day} 合约、行数或覆盖状态不完整`);
+  }
+  for (const row of data) {
+    if (!isRecord(row) || typeof row.symbol !== "string")
+      throw new Error("QuantSource 证券标识缺失");
+    if (typeof row.security_type !== "string" || typeof row.market_type !== "string") {
+      throw new Error("QuantSource 证券类型或市场字段缺失");
+    }
+    if (row.security_type !== "stock" || row.market_type !== "ab") continue;
+    const match = /^(\d{6})\.(SH|SZ|BJ)$/.exec(row.symbol);
+    if (!match || match[2] !== row.exchange_code)
+      throw new Error("QuantSource 证券代码与市场不一致");
+    if (row.trading_suspension_time !== day)
+      throw new Error(`QuantSource 响应与查询日期 ${day} 不符`);
+    if (!wanted.has(match[1])) continue;
+    const resume = row.trading_resumption_time;
+    if (
+      typeof resume !== "string" ||
+      !validDate(resume) ||
+      resume < day ||
+      resume > asOf
+    ) {
+      throw new Error(`QuantSource ${row.symbol} ${day} 区间未闭合或日期不符`);
+    }
+    const key = `${row.symbol}:${day}`;
+    if (eventEnds.has(key) && eventEnds.get(key) !== resume)
+      throw new Error(`QuantSource ${key} 复牌日冲突`);
+    eventEnds.set(key, resume);
+    if (resume === day) continue;
+    rows.push({
+      symbol: match[1],
+      startDate: day,
+      endDate: addDays(resume, -1),
+      reason: "suspension",
+      source: QUANTSOURCE_SUSPEND_SOURCE,
+      sourceId: key,
+      fetchedAt,
+    });
+  }
+  return rows;
+}
+
+/** 逐日读取公开 v2 合约。完整读完全部日期后才能发布一批证据。 */
+async function fetchQuantSourceSuspensions(
+  symbols: readonly string[],
+  startDate: string,
+  endDate: string,
+  options: FetchOptions,
+): Promise<TradingSuspensionSourceResult> {
+  const now = options.now?.() ?? new Date();
+  validateRange(startDate, endDate, now);
+  const wanted = new Set(normalizeSymbols(symbols));
+  const fetchedAt = now.toISOString();
+  const rows: SecurityTradingInterruption[] = [];
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let day = startDate; day <= endDate; day = addDays(day, 1)) {
+    if (day !== startDate) await sleep(DATA_SOURCE_THROTTLE_MS);
+    const url = new URL(`https://quantsource.cc/api/public/${QUANTSOURCE_CALENDAR}`);
+    url.searchParams.set("trade_date", day);
+    const response = await fetchWithTimeout(url, {
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      label: "QuantSource 停复牌",
+    });
+    if (!response.ok) throw new Error(`QuantSource ${day} HTTP ${response.status}`);
+    const payload: unknown = await response.json();
+    rows.push(
+      ...parseQuantSourceDay(payload, day, wanted, currentMarketDate(now), fetchedAt),
+    );
+  }
+  return {
+    rows: deduplicateInterruptions(rows),
+    source: "QuantSource 股票停复牌日历",
+    sourceKey: QUANTSOURCE_SUSPEND_SOURCE,
+    fetchedAt,
+    coverageStart: startDate,
+    coverageEnd: endDate,
+    byStartDate: true,
+    partialCoverage: false,
+    unresolvedOpenIntervals: 0,
+  };
+}
+
+export async function fetchSuspensionBackup(
+  symbols: readonly string[],
+  startDate: string,
+  endDate: string,
+  options: FetchOptions = {},
+): Promise<TradingSuspensionSourceResult> {
+  validateRange(startDate, endDate, options.now?.() ?? new Date());
+  const selected = normalizeSymbols(symbols);
+  let result: TradingSuspensionSourceResult;
+  try {
+    result = await fetchBaiduTradingSuspensions(selected, startDate, endDate, options);
+  } catch (error) {
+    if (startDate < BAIDU_SUSPEND_COVERAGE_START) throw error;
+    const previousSourceError = errorMessage(error);
+    try {
+      return {
+        ...(await fetchQuantSourceSuspensions(selected, startDate, endDate, options)),
+        previousSourceError,
+      };
+    } catch (nextError) {
+      throw new Error(`${previousSourceError}；QuantSource：${errorMessage(nextError)}`);
+    }
+  }
+  if (result.partialCoverage)
+    throw new Error(
+      `请求区间 ${startDate}..${endDate} 早于百度可验证覆盖起点 ${result.coverageStart}`,
+    );
+  if (result.unresolvedOpenIntervals)
+    throw new Error(
+      `存在 ${result.unresolvedOpenIntervals} 条未闭合记录，不能证明最终复牌日`,
+    );
+  return result;
+}
+
+/** 主源失败后，独立备用路由须验证完整的请求区间。 */
 export async function fetchTradingSuspensions(
   symbols: readonly string[],
   startDate: string,
@@ -714,43 +859,25 @@ export async function fetchTradingSuspensions(
 ): Promise<TradingSuspensionFetchResult> {
   try {
     return {
-      ...(await fetchEastmoneyTradingSuspensions(
-        symbols,
-        startDate,
-        endDate,
-        options,
-      )),
+      ...(await fetchEastmoneyTradingSuspensions(symbols, startDate, endDate, options)),
       primarySource: EASTMONEY_SUSPEND_SOURCE,
       fallbackUsed: false,
     };
   } catch (primaryError) {
     const primaryMessage = errorMessage(primaryError);
     try {
-      const fallback = await fetchBaiduTradingSuspensions(
-        symbols,
-        startDate,
-        endDate,
-        options,
-      );
-      if (fallback.partialCoverage) {
-        throw new Error(
-          `请求区间 ${startDate}..${endDate} 早于百度可验证覆盖起点 ${fallback.coverageStart}`,
-        );
-      }
-      if (fallback.unresolvedOpenIntervals > 0) {
-        throw new Error(
-          `存在 ${fallback.unresolvedOpenIntervals} 条未闭合记录，不能证明最终复牌日`,
-        );
-      }
+      const fallback = await fetchSuspensionBackup(symbols, startDate, endDate, options);
       return {
         ...fallback,
         primarySource: EASTMONEY_SUSPEND_SOURCE,
         fallbackUsed: true,
-        fallbackReason: primaryMessage,
+        fallbackReason: [primaryMessage, fallback.previousSourceError]
+          .filter(Boolean)
+          .join("；"),
       };
     } catch (fallbackError) {
       throw new Error(
-        `东方财富停复牌主源失败（${primaryMessage}）；百度停复牌备用源失败（${errorMessage(fallbackError)}）`,
+        `东方财富停复牌主源失败（${primaryMessage}）；停复牌备用源失败（${errorMessage(fallbackError)}）`,
       );
     }
   }

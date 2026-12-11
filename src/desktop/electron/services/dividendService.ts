@@ -9,6 +9,7 @@ import type {
 } from "../../shared/contracts";
 import { fetchVerifiedCorporateActions } from "../data/corporateActions";
 import { currentMarketDate } from "../domain/dateUtils";
+import { activeLedgerEntries } from "../domain/ledgerReducer";
 import { discoverPendingDividends } from "../domain/dividendDiscovery";
 import type { LocalDatabase } from "../storage/database";
 import type { LedgerService } from "./ledgerService";
@@ -98,8 +99,10 @@ export class DividendService {
       existingPending.map((pending) => `${pending.symbol}:${pending.recordDate}`),
     );
     const existingDividendKeys = new Set(
-      entries
-        .filter((entry) => entry.type === "dividend" && entry.symbol && entry.recordDate)
+      activeLedgerEntries(entries, endDate)
+        .effective.filter(
+          (entry) => entry.type === "dividend" && entry.symbol && entry.recordDate,
+        )
         .map((entry) => `${entry.symbol}:${entry.recordDate}`),
     );
 
@@ -187,7 +190,7 @@ export class DividendService {
       currency: "CNY",
       source: "user",
     };
-    this.database.confirmPendingDividendAtomically({
+    const confirmed = this.database.confirmPendingDividendAtomically({
       pendingId: id,
       dividendEntry,
       actualAmount: amount,
@@ -196,7 +199,7 @@ export class DividendService {
       "info",
       `确认分红到账：${pending.symbol} ${dividendDate}`,
     );
-    return dividendEntry;
+    return confirmed;
   }
 
   ignorePendingDividend(id: string): void {

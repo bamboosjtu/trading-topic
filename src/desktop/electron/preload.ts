@@ -79,3 +79,6 @@ const bridge: DesktopBridge = {
 };
 
 contextBridge.exposeInMainWorld("desktop", bridge);
+if (process.env["DESKTOP_APP_SMOKE"] === "1") {
+  contextBridge.exposeInMainWorld("desktopSmoke", { rendererSandboxed: process.sandboxed === true });
+}

@@ -39,6 +39,17 @@ const request: BacktestRequest = {
 };
 
 describe("simulateBacktest", () => {
+  it("单日投入与估值没有年化解，跨日持平的收益率为零", () => {
+    const startDate = "2024-03-04";
+    const prices = [{ date: startDate, close: 10 }];
+    const simulate = (endDate: string) => simulateBacktest(
+      { ...request, startDate, endDate, buyDay: 4 }, "601398", "工商银行",
+      prices, [], [],
+    ).metrics.xirr;
+    expect(simulate(startDate)).toBeNull();
+    prices.push({ date: "2024-03-05", close: 10 });
+    expect(simulate("2024-03-05")).toBe(0);
+  });
   it("允许最多 10 个 A 股标的，并拒绝第 11 个", () => {
     const symbols = Array.from({ length: 10 }, (_, index) =>
       String(600000 + index),

@@ -1,8 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
-import { existsSync, mkdirSync, appendFileSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdirSync, appendFileSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { restoreWithSafetyBackup, writeBackupFile } from "./storage/backupFile";
 import { Worker } from "node:worker_threads";
 import type {
   BacktestRequest,
@@ -37,18 +39,20 @@ import {
 } from "./export/liveWorkbooks";
 import { AppService } from "./services/appService";
 import { LocalDatabase } from "./storage/database";
+import { profileDirectory } from "./storage/profileDirectory";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
-const PROJECT_ROOT = app.isPackaged ? process.resourcesPath : process.cwd();
-const DEV_USER_DATA_DIR = resolve(PROJECT_ROOT, ".userData");
-// 备份恢复文件大小上限降到 64 MiB，更符合 R1 阶段数据量。
-// JSON 解析和领域校验在 worker 线程完成，避免冻结主进程。
-const BACKUP_RESTORE_MAX_BYTES = 64 * 1024 * 1024;
-
-if (!app.isPackaged) app.setPath("userData", DEV_USER_DATA_DIR);
-if (!existsSync(app.getPath("userData"))) {
-  mkdirSync(app.getPath("userData"), { recursive: true });
-}
+const smokeDirectory = process.env["DESKTOP_APP_SMOKE"] === "1"
+  ? process.env["DESKTOP_APP_SMOKE_DIR"] : undefined;
+const profile = profileDirectory({
+  packaged: app.isPackaged,
+  executable: process.execPath,
+  smokeDirectory,
+  cwd: process.cwd(),
+});
+mkdirSync(profile, { recursive: true });
+app.setPath("userData", profile);
+app.setPath("sessionData", profile);
 
 let database: LocalDatabase;
 let service: AppService;
@@ -58,7 +62,18 @@ let service: AppService;
  * 通过 renderer 的 `window.desktop` 调用 health/diagnostics，验证
  * preload → IPC → 主进程 → SQLite 的完整链路，而不是只测单个函数。
  */
-const APP_SMOKE = process.env["DESKTOP_APP_SMOKE"] === "1";
+function finishSmoke(ok: boolean, message: string): void {
+  if (!smokeDirectory) return;
+  try {
+    database?.close();
+    writeFileSync(join(smokeDirectory, "result.json"), JSON.stringify({ ok, message }), "utf8");
+  } catch (error) {
+    process.stderr.write(`写入冒烟结果失败：${error instanceof Error ? error.message : String(error)}\n`);
+    app.exit(1);
+    return;
+  }
+  app.exit(ok ? 0 : 1);
+}
 
 // 导出/备份文件名时间戳统一使用北京时间，与界面显示保持一致。
 function timestamp(): string {
@@ -86,7 +101,7 @@ function createWindow(): BrowserWindow {
     minHeight: 720,
     backgroundColor: "#f6f8fb",
     title: "攒股收息",
-    show: !APP_SMOKE,
+    show: !smokeDirectory,
     autoHideMenuBar: true,
     webPreferences: {
       preload: preloadPath,
@@ -117,9 +132,9 @@ function createWindow(): BrowserWindow {
     if (!isTrustedAppUrl(url, trustedUrlOptions())) event.preventDefault();
   });
 
-  const devUrl = process.env["ELECTRON_RENDERER_URL"];
-  if (devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, "..", "renderer", "index.html"));
+  const devUrl = trustedUrlOptions().devUrl;
+  const loaded = devUrl ? win.loadURL(devUrl) : win.loadFile(join(__dirname, "..", "renderer", "index.html"));
+  if (smokeDirectory) void runAppSmoke(win, loaded);
   return win;
 }
 
@@ -127,29 +142,20 @@ function createWindow(): BrowserWindow {
  * 应用启动冒烟：等页面加载完成后，从 renderer 侧调用两个只读接口，
  * 验证 preload 注入、IPC 来源校验、信封解包与 SQLite 打开都是通的。
  */
-async function runAppSmoke(win: BrowserWindow): Promise<void> {
+async function runAppSmoke(win: BrowserWindow, loaded: Promise<void>): Promise<void> {
   let finished = false;
   const finish = (code: number, message: string): void => {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
-    process.stdout.write(
-      code === 0 ? `APP_SMOKE_OK ${message}\n` : `APP_SMOKE_FAIL ${message}\n`,
-    );
-    database?.close();
-    app.exit(code);
+    finishSmoke(code === 0, message);
   };
   const timer = setTimeout(() => finish(1, "超时：30 秒内未完成启动检查"), 30_000);
   try {
-    if (win.webContents.isLoading()) {
-      await new Promise<void>((resolve, reject) => {
-        win.webContents.once("did-finish-load", () => resolve());
-        win.webContents.once(
-          "did-fail-load",
-          (_event, code, description) =>
-            reject(new Error(`页面加载失败 ${code} ${description}`)),
-        );
-      });
+    await loaded;
+    if (app.commandLine.hasSwitch("no-sandbox") ||
+        await win.webContents.executeJavaScript("window.desktopSmoke?.rendererSandboxed") !== true) {
+      throw new Error("冒烟要求启用 Chromium 渲染器沙箱");
     }
     const health = (await win.webContents.executeJavaScript(
       "window.desktop.health()",
@@ -175,7 +181,7 @@ async function runAppSmoke(win: BrowserWindow): Promise<void> {
 /** 可信页面判定参数：开发模式用 dev URL，打包模式精确匹配 renderer/index.html。 */
 function trustedUrlOptions(): { devUrl?: string; rendererIndexPath: string } {
   return {
-    devUrl: process.env["ELECTRON_RENDERER_URL"],
+    devUrl: smokeDirectory ? undefined : process.env["ELECTRON_RENDERER_URL"],
     rendererIndexPath: join(__dirname, "..", "renderer", "index.html"),
   };
 }
@@ -382,11 +388,8 @@ function registerIpc(): void {
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
-    await writeFile(
-      result.filePath,
-      JSON.stringify(database.exportBackup(), null, 2),
-      "utf8",
-    );
+    await writeBackupFile(result.filePath, database.exportBackup(),
+      database.getSchemaVersion(), database.getSchemaFingerprint());
     database.log("info", "已导出 JSON 备份");
     return { cancelled: false, path: result.filePath };
   });
@@ -399,21 +402,6 @@ function registerIpc(): void {
     });
     const filePath = selected.filePaths[0];
     if (selected.canceled || !filePath) return { cancelled: true };
-    // 使用异步文件读取，避免冻结主进程。
-    const fileStat = await stat(filePath);
-    const fileSize = fileStat.size;
-    if (fileSize > BACKUP_RESTORE_MAX_BYTES) {
-      await dialog.showMessageBox({
-        type: "error",
-        title: "备份文件过大",
-        message: `备份文件 ${fileSize.toLocaleString()} 字节超出 ${BACKUP_RESTORE_MAX_BYTES.toLocaleString()} 字节上限。`,
-        detail: "请确认选择的是应用导出的 JSON 备份，而非其他大型文件。",
-        buttons: ["关闭"],
-        defaultId: 0,
-      });
-      return { cancelled: true };
-    }
-    const fileContent = await readFile(filePath, "utf8");
     const confirmation = await dialog.showMessageBox({
       type: "warning",
       title: "确认恢复",
@@ -424,21 +412,7 @@ function registerIpc(): void {
       cancelId: 0,
     });
     if (confirmation.response !== 1) return { cancelled: true };
-    const safetyBackupPath = join(
-      app.getPath("userData"),
-      `pre-restore-${timestamp()}.json`,
-    );
-    // 安全备份使用异步写入。
-    await writeFile(
-      safetyBackupPath,
-      JSON.stringify(database.exportBackup(), null, 2),
-      "utf8",
-    );
-    // JSON 解析和领域校验在 worker 线程完成，避免冻结主进程。
-    // 校验失败时不会进入 restoreBackup，现有数据不被触碰。
-    // 仓储门面（storage）单向复用 domain 的纯校验函数，domain 不依赖 storage。
-    // 补充 exit 兜底和超时，避免 worker 异常退出但未触发 message/error
-    // 时 Promise 永远悬挂。
+    // 在 worker 中分块解析并校验，完成后才创建覆盖前安全备份。
     const schemaVersion = database.getSchemaVersion();
     const schemaFingerprint = database.getSchemaFingerprint();
     const backup = await new Promise<ValidatedBackupPayload>(
@@ -446,25 +420,16 @@ function registerIpc(): void {
         const worker = new Worker(
           join(__dirname, "backupRestoreWorker.js"),
           {
-            workerData: { fileContent, schemaVersion, schemaFingerprint },
+            workerData: { filePath, schemaVersion, schemaFingerprint },
           },
         );
         let settled = false;
-        // timer 先声明，cleanup 通过闭包引用，避免 TDZ。
-        let timer: NodeJS.Timeout | null = null;
-        const cleanup = (reason: "done" | "error" | "exit" | "timeout") => {
+        const cleanup = (reason: "done" | "error" | "exit") => {
           if (settled) return;
           settled = true;
-          if (timer) clearTimeout(timer);
           worker.removeAllListeners();
-          if (reason !== "done") {
-            worker.terminate().catch(() => {});
-          }
+          if (reason !== "done") void worker.terminate().catch(() => {});
         };
-        timer = setTimeout(() => {
-          cleanup("timeout");
-          rejectPromise(new Error("备份校验超时（60 秒）"));
-        }, 60_000);
         worker.on("message", (message: { success: boolean; data?: ValidatedBackupPayload; error?: string }) => {
           if (settled) return;
           if (message.success && message.data) {
@@ -491,7 +456,8 @@ function registerIpc(): void {
         });
       },
     );
-    database.restoreBackup(backup);
+    const safetyBackupPath = join(app.getPath("userData"), `pre-restore-${timestamp()}-${randomUUID()}.json`);
+    await restoreWithSafetyBackup(database, backup, safetyBackupPath);
     database.log("info", "已从 JSON 备份恢复");
     return {
       cancelled: false,
@@ -521,12 +487,12 @@ app
     service = new AppService(database);
     registerIpc();
     database.log("info", "应用启动");
-    const win = createWindow();
-    if (APP_SMOKE) void runAppSmoke(win);
+    createWindow();
   })
   .catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
     recordFatal("startup", error);
+    if (smokeDirectory) return finishSmoke(false, message);
     dialog.showErrorBox(
       "攒股收息无法启动",
       `${message}\n\nMVP 不迁移或兼容旧数据库。请保留原文件，并使用新的本地数据目录启动当前版本。`,
@@ -556,6 +522,7 @@ function recordFatal(scope: string, error: unknown): void {
 
 process.on("uncaughtException", (error) => {
   recordFatal("uncaughtException", error);
+  if (smokeDirectory) return finishSmoke(false, error.message);
   if (app.isReady()) {
     dialog.showErrorBox("攒股收息发生未处理错误", String(error?.message ?? error));
   }

@@ -1,0 +1,91 @@
+{
+  "snapshot_date": "2026-07-29",
+  "observed_at": "2026-07-30T14:43:24.940593+08:00",
+  "source": "b4ece13，分类 Notebook 单元 16d47cda 和相关性 Notebook 单元 19e543fd 的已保存输出",
+  "method": "当时申万一级行业成分，腾讯当前总市值按昨收/现价回推",
+  "unit": "亿元人民币",
+  "share_precision": "按原输出保留至百分数小数点后两位",
+  "top10_share": 0.6681,
+  "industries": [
+    {
+      "market_cap_rank": 1,
+      "industry_code": "801080",
+      "industry_name": "电子",
+      "constituent_count": 489,
+      "total_mcap_yi": 149238.320419,
+      "market_cap_share": 0.156
+    },
+    {
+      "market_cap_rank": 2,
+      "industry_code": "801780",
+      "industry_name": "银行",
+      "constituent_count": 42,
+      "total_mcap_yi": 102498.794976,
+      "market_cap_share": 0.1072
+    },
+    {
+      "market_cap_rank": 3,
+      "industry_code": "801730",
+      "industry_name": "电力设备",
+      "constituent_count": 377,
+      "total_mcap_yi": 67455.451214,
+      "market_cap_share": 0.0705
+    },
+    {
+      "market_cap_rank": 4,
+      "industry_code": "801790",
+      "industry_name": "非银金融",
+      "constituent_count": 79,
+      "total_mcap_yi": 55446.671574,
+      "market_cap_share": 0.058
+    },
+    {
+      "market_cap_rank": 5,
+      "industry_code": "801150",
+      "industry_name": "医药生物",
+      "constituent_count": 478,
+      "total_mcap_yi": 54027.361807,
+      "market_cap_share": 0.0565
+    },
+    {
+      "market_cap_rank": 6,
+      "industry_code": "801890",
+      "industry_name": "机械设备",
+      "constituent_count": 535,
+      "total_mcap_yi": 47697.138598,
+      "market_cap_share": 0.0499
+    },
+    {
+      "market_cap_rank": 7,
+      "industry_code": "801770",
+      "industry_name": "通信",
+      "constituent_count": 122,
+      "total_mcap_yi": 43817.673747,
+      "market_cap_share": 0.0458
+    },
+    {
+      "market_cap_rank": 8,
+      "industry_code": "801050",
+      "industry_name": "有色金属",
+      "constituent_count": 140,
+      "total_mcap_yi": 42080.548545,
+      "market_cap_share": 0.044
+    },
+    {
+      "market_cap_rank": 9,
+      "industry_code": "801030",
+      "industry_name": "基础化工",
+      "constituent_count": 410,
+      "total_mcap_yi": 39456.171506,
+      "market_cap_share": 0.0412
+    },
+    {
+      "market_cap_rank": 10,
+      "industry_code": "801120",
+      "industry_name": "食品饮料",
+      "constituent_count": 122,
+      "total_mcap_yi": 37405.921404,
+      "market_cap_share": 0.0391
+    }
+  ]
+}

@@ -142,7 +142,7 @@ export function buildLiveModel(
     (symbol) => !(pricesBySymbol.get(symbol)?.length),
   );
   const valuationSymbols = cutoff
-    ? [...reduceLedger(effective, cutoff).positions.entries()]
+    ? [...reduceLedger(entries, cutoff).positions.entries()]
         .filter(([, position]) => position.quantity > 1e-8)
         .map(([symbol]) => symbol)
     : heldSymbols;
@@ -208,7 +208,7 @@ export function buildLiveModel(
         .filter((value, index, array) => array.indexOf(value) === index)
         .join("、") || "无可用正式收盘行情";
   const daily = buildDailyAttribution(
-    effective,
+    entries,
     pricesBySymbol,
     factAsOfDate,
     cutoff,

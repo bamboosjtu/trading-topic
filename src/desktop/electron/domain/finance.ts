@@ -7,21 +7,27 @@ export function roundMoney(value: number): number {
 export function xirr(
   cashflows: Array<{ date: string; amount: number }>,
 ): number | null {
+  const byDate = new Map<string, number>();
+  for (const { date, amount } of cashflows) {
+    byDate.set(date, (byDate.get(date) ?? 0) + amount);
+  }
+  const flows = [...byDate].filter(([, amount]) => amount !== 0)
+    .sort(([left], [right]) => left.localeCompare(right));
   if (
-    cashflows.length < 2 ||
-    !cashflows.some((item) => item.amount < 0) ||
-    !cashflows.some((item) => item.amount > 0)
+    flows.length < 2 ||
+    !flows.some(([, amount]) => amount < 0) ||
+    !flows.some(([, amount]) => amount > 0)
   ) {
     return null;
   }
 
-  const start = cashflows[0].date;
+  if (flows.reduce((sum, [, amount]) => sum + amount, 0) === 0) return 0;
+  const start = flows[0][0];
   const valueAt = (rate: number): number =>
-    cashflows.reduce(
-      (sum, item) =>
+    flows.reduce(
+      (sum, [date, amount]) =>
         sum +
-        item.amount /
-          (1 + rate) ** (daysBetween(start, item.date) / 365.25),
+        amount / (1 + rate) ** (daysBetween(start, date) / 365.25),
       0,
     );
 

@@ -19,7 +19,7 @@ npm run check:package       # 打包内容 + 许可文件检查（--dir，不需
 npm run smoke:market-data   # 真实联网；失败也写 artifacts
 ```
 
-必须全部通过才允许打包。注意：
+完整发布以最终 EXE 的启动验证通过为准。各检查项的排查入口如下。
 
 - `check:domain-boundaries` 必须打印扫描文件数（当前约 135 个）；只打印"通过"而
   没有文件数属于异常；
@@ -28,8 +28,7 @@ npm run smoke:market-data   # 真实联网；失败也写 artifacts
 - `check:market-calendar` 要求**当前年度**为 `official`；跨年后先补年度 JSON，
   不得用 `pending_official_schedule` 发布；每月 1 日的 `desktop-calendar-watch`
   工作流会提前暴露缺失；
-- `smoke:app` 需要图形会话；本地/CI 无法启动 Electron 时（例如无桌面会话的沙箱），
-  该步会失败但不代表应用缺陷，需在 CI 的 `app-smoke` job 或开发机复核；
+- `smoke:app` 使用项目里的 Electron 检查构建产物。若进程在进入应用主进程前以 `0x80000003` 退出，按下文“启动失败”核对 Windows 窗口站错误；
 - `smoke:market-data` 需要网络，百度/东财可能返回 403/429：失败时看
   `artifacts/market-data-smoke.json` 的 `status=failed` 与 `error.message`，
   记录失败原因后再决定是否重试，**不要删除失败记录**；
@@ -42,16 +41,14 @@ npm run check:package   # --dir 打包并检查内容/许可，不生成 EXE
 npm run pack:portable
 ```
 
-- 产物目录：`release/portable-build-<时间戳>-<进程号>/`，目录名唯一，避免覆盖或
-  写入正在运行的旧 `app.asar`；
-- 可执行文件名：`攒股收息-<版本>-portable-x64.exe`（`package.json` 的
-  `build.artifactName`）；
+- `npm run pack:portable` 在项目 `release/portable-build-<批次>/` 生成 `攒股收息-<版本>-portable-x64.zip`。`npm run release` 还会解压这个 ZIP 并启动其中的 EXE。联网结果写入项目的 `artifacts/market-data-smoke.json`。
+- 在资源管理器对 ZIP 选择“全部解压”，在解压后的可写文件夹双击 `dividend-desk.exe`。保留同目录的 DLL、`resources/` 和 `locales/`。第一次运行会创建 `data/`，存放 SQLite 和会话文件。迁移时复制整个文件夹。升级前先退出应用，保留原有 `data/` 或用旧版设置页导出 JSON 备份。
 - `check:package` 会校验：可执行文件、`LICENSE.electron.txt`、
   `LICENSES.chromium.html`、`app.asar` 内的 main/preload/renderer 入口与
   `THIRD_PARTY_NOTICES.md`、`better-sqlite3` 原生模块已解包；
-- 首次打包或升级 electron-builder 时需要下载 NSIS / 7zip / winCodeSign。网络
+- 首次打包或升级 electron-builder 时可能需要下载 7zip / winCodeSign。网络
   TLS 不稳定会让 `pack:portable` 失败；已下载的工具会缓存，重试通常可继续；
-  发布前在 `release/` 下确认 EXE 实际生成；
+  发布时核对终端打印的 ZIP 路径和解压后的启动结果；
 - 构建 renderer 使用 `target: esnext` + terser：跳过 Vite 的
   `vite:esbuild-transpile` 后处理，避免其在 Windows 上把 >1MB 产物写入临时目录后
   因文件占用导致整次构建失败；
@@ -70,15 +67,14 @@ npm run pack:portable
 | test:coverage | unit + contract + integration；逻辑层覆盖率阈值 lines 78% / functions 80% / branches 74% |
 | build | renderer 使用 esnext + terser，跳过易失败的 esbuild 后处理 |
 | check:package | `--dir` 打包并校许可证、asar 入口与原生模块解包 |
-| app-smoke（独立 job） | 真实 Electron 启动冒烟；首次引入暂设 `continue-on-error`，确认 runner GUI 稳定后改为阻断 |
+| app-smoke（独立 job） | Windows runner 解压实际交付的 ZIP，在默认临时目录环境中启动 EXE，验证渲染器沙箱、IPC 和同级 SQLite 账本 |
 
 联网 smoke 不进入每次 CI：外部接口受风控影响，失败噪声大；发布前人工执行并提交证据。
-`.github/workflows/desktop-calendar-watch.yml` 每月 1 日检查年度日历，跨年前暴露
-2027 安排缺失。
+`.github/workflows/desktop-calendar-watch.yml` 每月 1 日运行日历检查。北京时间 12 月启用 `--watch-next-year` 的监控会在次年文件缺失或仍为 pending 时返回失败。普通构建继续核验当前年度及历史覆盖。维护者应在交易所公布安排后录入并重跑监控。
 
 ## 4. 回滚
 
-1. 保留上一版本便携 EXE 与对应 `package.json` 版本号，回滚 = 重新分发旧 EXE；
+1. 保留上一版本便携 ZIP 与对应 `package.json` 版本号，回滚时重新分发该归档；
 2. **数据库不回滚**：Schema 1 指纹固定，新旧版本都能打开同一库；若新版本改了结构，
    改动本身已违反 ADR-0002，必须停止发布而不是写迁移；
 3. 用户数据异常时，优先让用户导出 JSON 备份并保留 `userData` 目录原件，不要删除；
@@ -115,8 +111,14 @@ npm run pack:portable
 
 ### 4.5 启动失败
 
+若构建已输出 `built`，随后 `smoke:app` 失败，先查看冒烟退出码及主进程结果。已复现的一种 Windows 原因是工作区继承 Low 强制完整性标签，使 Electron 创建 Chromium 沙箱窗口站时收到 Win32 错误 5，进程以 `0x80000003` 退出。可用 `icacls node_modules\electron\dist\electron.exe` 检查标签，并结合崩溃栈确认具体原因。[Windows 完整性级别与进程创建](https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control#process-creation) · [Chromium 134 窗口站初始化](https://github.com/chromium/chromium/blob/134.0.6998.205/sandbox/policy/sandbox.cc#L54-L66)
+
+旧版自解压 EXE 提示 “NSIS Error / Error writing temporary file” 时，启动器正在尝试写临时文件，应用还没有启动。使用本版 ZIP，在可写目录“全部解压”后打开 `dividend-desk.exe`，即可省去每次启动时的自解压步骤。
+
+发布冒烟沿用 Windows 原有的临时目录环境，在全新解压目录中启动应用，并核验沙箱内的渲染器经 preload 和 IPC 取到的健康状态、SQLite schema 版本及同级账本文件。解压后的进程仍受所在目录的完整性级别约束。Vite 的 500 kB 分块提示属于构建警告。
+
 - 现象：弹窗"攒股收息无法启动"，随后退出。
-- 取证：`%APPDATA%/攒股收息/crash.log`（开发模式为 `src/desktop/.userData/crash.log`）；
+- 便携版的应用崩溃记录在 EXE 同级的 `data/crash.log`，开发模式记录在 `src/desktop/.userData/crash.log`。主进程启动前退出时查看冒烟输出的原生退出码。
 - 常见原因：数据库指纹不匹配（旧版本或手工改过的库）、目录无写权限、磁盘满；
 - 处置：保留原 `stock-income.sqlite` 不动，另起新数据目录验证；确认是旧库后，
   让用户导出旧备份再新建库，**不要删除原文件**。

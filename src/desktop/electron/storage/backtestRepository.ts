@@ -107,7 +107,9 @@ export function listBacktestExperiments(
        e.caliber_version,
        e.status,
        COUNT(r.id) AS result_count,
-       MAX(CAST(json_extract(r.result_json, '$.metrics.xirr') AS REAL))
+       MAX(CASE WHEN json_extract(r.result_json, '$.actualStartDate') = json_extract(r.result_json, '$.actualEndDate')
+                  OR json_extract(r.result_json, '$.transactions[0].date') = json_extract(r.result_json, '$.actualEndDate')
+                THEN NULL ELSE CAST(json_extract(r.result_json, '$.metrics.xirr') AS REAL) END)
          AS best_xirr,
        MIN(CAST(json_extract(r.result_json, '$.metrics.maxDrawdown') AS REAL))
          AS max_drawdown,

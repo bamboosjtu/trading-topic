@@ -6,6 +6,9 @@ import type {
   SecurityType,
 } from "../../shared/contracts";
 import { rows } from "./dbUtil";
+import { AppError } from "../../shared/apiError";
+import { activeLedgerEntries } from "../domain/ledgerReducer";
+import { listLedger } from "./ledgerRepository";
 
 /**
  * pending_dividends 列定义。
@@ -204,7 +207,7 @@ export function confirmPendingDividendAtomically(
     dividendEntry: LedgerEntry;
     actualAmount: number;
   },
-): void {
+): LedgerEntry {
   const insertLedger = database.prepare(
     "INSERT INTO ledger_entries(id, business_date, recorded_at, type, payload_json) VALUES (?, ?, ?, ?, ?)",
   );
@@ -215,26 +218,54 @@ export function confirmPendingDividendAtomically(
            linked_entry_id = ?
      WHERE id = ? AND status = 'pending'`,
   );
-  database.transaction(() => {
-    insertLedger.run(
-      params.dividendEntry.id,
-      params.dividendEntry.businessDate,
-      params.dividendEntry.recordedAt,
-      params.dividendEntry.type,
-      JSON.stringify(params.dividendEntry),
-    );
-    const result = updatePending.run(
-      params.actualAmount,
-      params.dividendEntry.id,
-      params.pendingId,
-    );
-    if (result.changes === 0) {
-      // 候选已被其他人确认/忽略或不存在；抛错让事务回滚，避免悬挂流水。
-      throw new Error(
-        `待确认分红 ${params.pendingId} 不存在或状态已变更，确认已回滚`,
+  return database
+    .transaction(() => {
+      const proposed = params.dividendEntry;
+      const { effective } = activeLedgerEntries(listLedger(database));
+      const candidates = effective.filter(
+        (entry) =>
+          entry.type === "dividend" &&
+          entry.symbol === proposed.symbol &&
+          entry.securityType === proposed.securityType &&
+          (entry.recordDate === proposed.recordDate ||
+            (!entry.recordDate && entry.businessDate === proposed.businessDate)),
       );
-    }
-  })();
+      const existing = candidates[0];
+      if (
+        existing &&
+        (candidates.length !== 1 ||
+          existing.recordDate !== proposed.recordDate ||
+          existing.businessDate !== proposed.businessDate ||
+          existing.amount !== params.actualAmount ||
+          (existing.perShare !== undefined && existing.perShare !== proposed.perShare))
+      ) {
+        throw new AppError(
+          "CONFLICT",
+          "已有可能对应的分红流水，请核对登记日、到账日和金额后再确认",
+        );
+      }
+      const confirmed = existing ?? proposed;
+      if (!existing) {
+        insertLedger.run(
+          proposed.id,
+          proposed.businessDate,
+          proposed.recordedAt,
+          proposed.type,
+          JSON.stringify(proposed),
+        );
+      }
+      const result = updatePending.run(
+        params.actualAmount,
+        confirmed.id,
+        params.pendingId,
+      );
+      if (result.changes === 0) {
+        // 候选已被其他人确认/忽略或不存在；抛错让事务回滚，避免悬挂流水。
+        throw new Error(`待确认分红 ${params.pendingId} 不存在或状态已变更，确认已回滚`);
+      }
+      return confirmed;
+    })
+    .immediate();
 }
 
 /** 备份恢复时清空表。 */

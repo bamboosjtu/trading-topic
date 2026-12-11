@@ -213,6 +213,7 @@ export function replaceTradingInterruptionsInRangeBySourcesAtomically(
   params: {
     symbol: string;
     sources: readonly string[];
+    byStartDate?: boolean;
     startDate: string;
     endDate: string;
     interruptions: readonly SecurityTradingInterruption[];
@@ -237,7 +238,7 @@ export function replaceTradingInterruptionsInRangeBySourcesAtomically(
       WHERE symbol = ?
         AND source IN (${placeholders})
         AND start_date <= ?
-        AND end_date >= ?`,
+        AND ${params.byStartDate ? "start_date" : "end_date"} >= ?`,
   );
   const insertStmt = database.prepare(
     `INSERT OR IGNORE INTO security_trading_interruptions(

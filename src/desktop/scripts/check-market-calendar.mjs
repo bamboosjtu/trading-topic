@@ -85,6 +85,18 @@ export function validateCalendarFile(calendar, fileName) {
   return calendar;
 }
 
+export function checkUpcomingCalendar(calendars, now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit",
+  }).formatToParts(now);
+  const month = parts.find(part => part.type === "month").value;
+  if (month !== "12") return;
+  const nextYear = Number(parts.find(part => part.type === "year").value) + 1;
+  if (!calendars.some(calendar => calendar.year === nextYear && calendar.status === "official")) {
+    fail(`跨年提醒：${nextYear} 年交易日历缺少已录入的官方安排，请跟踪交易所公告并复查。`);
+  }
+}
+
 function main() {
   const policy = readJson(policyPath, "产品策略文件");
   if (!Number.isInteger(policy.maxBacktestYears) || policy.maxBacktestYears <= 0) {
@@ -126,6 +138,7 @@ function main() {
   console.log(
     `${minBacktestYear}—${currentYear} 最大回测区间官方交易日历覆盖门禁通过`,
   );
+  if (process.argv.includes("--watch-next-year")) checkUpcomingCalendar(calendars);
 }
 
 function formatRanges(years) {

@@ -14,13 +14,14 @@
 常用命令：
 
 ```powershell
-npm test              # unit + contract + integration（30 个文件 / 319 项）
+npm test              # unit + contract + integration
 npm run test:coverage # 同上并输出覆盖率；不达标即失败
 npm run test:unit
 npm run test:contract
 npm run test:integration
 npm run smoke:market-data   # 真实联网，写入 artifacts/market-data-smoke.json
 npm run smoke:app           # 真实 Electron 启动冒烟（需图形会话，先 build）
+node scripts/pack-portable.mjs --smoke  # Windows 下打包、解压 ZIP 并启动 EXE，先 build
 ```
 
 ## 覆盖率门禁

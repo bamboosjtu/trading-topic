@@ -34,5 +34,12 @@
     "股票价格为不复权日线；分红按税前每股口径单独保存。",
     "H00300/H00905 为中证官方全收益指数，已包含样本现金分红。",
     "204001 为上交所一天期回购定盘利率代理，不是个体实际成交价。"
-  ]
+  ],
+  "sha256_lf": {
+    "csi_indices.csv": "04ff999e7acd0526b9fcb5b11c0798b512e1680f2e67bfd64e75f56bfecfcff4",
+    "dividends.csv": "1871fabe08350e5b8cbdda551b81e22bb5079a315980df2a9b2911d612df38da",
+    "repo_204001.csv": "73daf6adfe2e79c2198b8f4caf3b1e5db33b37a2fa73de975b9cee6d45bd10bb",
+    "stock_prices.csv": "5f8b2203dd10eef5d1c6d70b3500d357e3bc2a12d04cc5dbdf5b2a0bc162d883"
+  },
+  "hashes_verified_on": "2026-12-10"
 }

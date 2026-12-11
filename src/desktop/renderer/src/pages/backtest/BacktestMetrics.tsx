@@ -13,7 +13,7 @@ export function BacktestMetrics({ results }: { results: BacktestResult[] }) {
   const endingAsset = [...results].sort(
     (a, b) => b.metrics.endingAsset - a.metrics.endingAsset,
   )[0];
-  const xirrWinner = [...results].sort(
+  const xirrWinner = results.filter(result => result.metrics.xirr !== null).sort(
     (a, b) =>
       (b.metrics.xirr ?? Number.NEGATIVE_INFINITY) -
       (a.metrics.xirr ?? Number.NEGATIVE_INFINITY),

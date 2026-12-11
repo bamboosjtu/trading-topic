@@ -28,8 +28,7 @@ export function discoverPendingDividends(
     const stock = input.stockLookup.get(symbol);
     if (!stock) continue;
     for (const event of dividends) {
-      // Skip if transferRatio or bonusRatio > 0 (stock splits, not cash dividends)
-      if (event.transferRatio > 0 || event.bonusRatio > 0) continue;
+      // 混合方案的现金部分同样按登记日持股计入候选。
       if (event.perShare <= 0) continue;
 
       const key = `${symbol}:${event.recordDate}`;

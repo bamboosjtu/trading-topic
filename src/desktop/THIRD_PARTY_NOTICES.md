@@ -3,7 +3,7 @@
 本文件记录随 `src/desktop` 构建产物一起分发的第三方组件与许可。产品自身的许可
 见仓库根目录 `LICENSE`（当前为私有项目，未授予开源许可）。
 
-> 分发便携版 EXE 时，Electron 运行时会自带 Chromium 的许可文件
+> 分发便携 ZIP 时，Electron 运行时会自带 Chromium 的许可文件
 > （`LICENSE.electron.txt`、`LICENSES.chromium.html`）。`npm run check:package`
 > 会在打包（`--dir`）后校验这两个文件与 asar 入口，2026-12-07 已实际验证通过；
 > 若后续修改打包配置，该门禁必须保持通过。
@@ -21,6 +21,7 @@
 | echarts-for-react | ^3 | MIT | 图表 React 封装 |
 | dayjs | ^1 | MIT | 日期处理 |
 | exceljs | ^4 | MIT | XLSX 导出 |
+| @streamparser/json | 0.0.26 | MIT | 流式读取 JSON 备份 |
 | better-sqlite3 | ^13 | MIT | SQLite 绑定 |
 
 ## 构建与测试依赖（不进入运行时）

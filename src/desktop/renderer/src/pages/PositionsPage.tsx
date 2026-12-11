@@ -269,7 +269,7 @@ export function PositionsPage() {
           <LiveMetricStrip
             items={[
               { label: "持仓市值", value: money(overview.data.metrics.marketValue), helper: overview.data.valuationSource, icon: <StockOutlined />, tone: "blue" },
-              { label: "累计净投入", value: money(overview.data.metrics.netInvestment), helper: "买入 − 卖出 − 外部分红", icon: <FundOutlined />, tone: "indigo" },
+              { label: "累计净投入", value: money(overview.data.metrics.netInvestment), helper: "买入支出 − 卖出净收入 − 到账分红", icon: <FundOutlined />, tone: "indigo" },
               { label: "投资总收益", value: money(overview.data.metrics.totalReturn, true), helper: "市值 + 卖出 + 分红 − 买入", icon: <ArrowUpOutlined />, tone: "red", valueClass: pnlClass(overview.data.metrics.totalReturn) },
               { label: "未实现收益", value: money(overview.data.metrics.unrealizedPnl, true), helper: "市值 − 剩余成本", icon: <StockOutlined />, tone: "blue", valueClass: pnlClass(overview.data.metrics.unrealizedPnl) },
               { label: "已实现收益", value: money(overview.data.metrics.realizedPnl, true), helper: "卖出 − 释放成本", icon: <TransactionOutlined />, tone: "green", valueClass: pnlClass(overview.data.metrics.realizedPnl) },

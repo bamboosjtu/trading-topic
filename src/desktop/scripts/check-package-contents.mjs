@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -70,11 +70,9 @@ const sqliteUnpacked = join(
 if (!existsSync(sqliteUnpacked)) {
   problems.push("better-sqlite3 未解包到 app.asar.unpacked");
 } else {
-  const nativeModules = readdirSync(sqliteUnpacked, { recursive: true })
-    .map(String)
-    .filter((entry) => entry.endsWith(".node"));
-  if (!nativeModules.length) {
-    problems.push("app.asar.unpacked 中没有 better-sqlite3 原生模块");
+  if (!["prebuilds/win32-x64.node", "build/Release/better_sqlite3.node"]
+    .some(name => existsSync(join(sqliteUnpacked, name)))) {
+    problems.push("app.asar.unpacked 缺少 Windows x64 的 better-sqlite3 原生模块");
   }
 }
 
@@ -86,8 +84,13 @@ function normalizeAsarEntry(entry) {
 const asarPath = join(unpacked, "resources", "app.asar");
 if (existsSync(asarPath)) {
   const entries = new Set(asar.listPackage(asarPath).map(normalizeAsarEntry));
+  if ([...entries].some(entry => /^node_modules\/better-sqlite3\/build\/(Debug|Release)\/obj(?:\/|$)/.test(entry))) {
+    problems.push("app.asar 包含 SQLite 编译中间文件，可能导致深目录解压失败");
+  }
   for (const required of [
     "out/main/main.js",
+    "out/main/backupRestoreWorker.js",
+    "node_modules/@streamparser/json/dist/cjs/index.js",
     "out/preload/preload.js",
     "out/renderer/index.html",
     "THIRD_PARTY_NOTICES.md",

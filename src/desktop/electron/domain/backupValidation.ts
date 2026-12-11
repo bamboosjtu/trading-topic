@@ -14,6 +14,7 @@ import { assertBacktestDataQuality } from "./backtestDataQuality";
 import { assertBacktestRequest } from "./analysis";
 import { validDate } from "./dateUtils";
 import { reduceLedger } from "./ledgerReducer";
+import { inheritDividendOrigin } from "./ledgerCommands";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -44,12 +45,15 @@ function assertUnique(
   }
 }
 
-function assertLedgerGraph(entries: readonly LedgerEntry[]): void {
-  assertUnique(entries.map((entry) => entry.id), "流水 ID");
+function validateLedgerGraph(entries: readonly LedgerEntry[]): LedgerEntry[] {
+  assertUnique(
+    entries.map((entry) => entry.id),
+    "流水 ID",
+  );
   const ids = new Set(entries.map((entry) => entry.id));
   const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
   const reversedTargets = new Set<string>();
-  const correctedTargets = new Set<string>();
+  const replacements = new Map<string, LedgerEntry>();
   // 预计算所有冲正流水指向的原流水 ID，避免后续对每个 correctsEntryId
   // 都遍历整个 entries 数组（原实现为 O(N²)）。
   const reversedTargetIds = new Set<string>();
@@ -63,8 +67,7 @@ function assertLedgerGraph(entries: readonly LedgerEntry[]): void {
       !nonEmptyString(entry.id) ||
       !validDate(entry.businessDate) ||
       !validTimestamp(entry.recordedAt) ||
-      (entry.correctedAt !== undefined &&
-        !validTimestamp(entry.correctedAt)) ||
+      (entry.correctedAt !== undefined && !validTimestamp(entry.correctedAt)) ||
       entry.currency !== "CNY" ||
       !["user", "system", "restore"].includes(entry.source)
     ) {
@@ -90,9 +93,7 @@ function assertLedgerGraph(entries: readonly LedgerEntry[]): void {
         entry.recordDate !== undefined ||
         entry.reversesEntryId !== undefined
       ) {
-        throw new Error(
-          "备份买卖流水的价格、数量或费用非法，或包含不允许的专属字段",
-        );
+        throw new Error("备份买卖流水的价格、数量或费用非法，或包含不允许的专属字段");
       }
     } else if (entry.type === "dividend") {
       if (
@@ -104,8 +105,7 @@ function assertLedgerGraph(entries: readonly LedgerEntry[]): void {
         (entry.perShare !== undefined &&
           (!finite(entry.perShare) || entry.perShare < 0)) ||
         (entry.recordDate !== undefined &&
-          (!validDate(entry.recordDate) ||
-            entry.recordDate > entry.businessDate))
+          (!validDate(entry.recordDate) || entry.recordDate > entry.businessDate))
       ) {
         throw new Error("备份分红流水的金额或日期非法");
       }
@@ -135,26 +135,44 @@ function assertLedgerGraph(entries: readonly LedgerEntry[]): void {
       throw new Error("备份修正流水引用了不存在或非法的原流水");
     }
     if (entry.correctsEntryId) {
-      if (correctedTargets.has(entry.correctsEntryId)) {
+      if (replacements.has(entry.correctsEntryId)) {
         throw new Error("备份对同一原流水包含多个修正版本");
       }
-      correctedTargets.add(entry.correctsEntryId);
-      const target = entriesById.get(entry.correctsEntryId)!;
-      if (entry.originDividendEntryId !== target.originDividendEntryId) {
-        throw new Error("备份修正流水的关联关系与原事实不一致");
-      }
+      replacements.set(entry.correctsEntryId, entry);
     }
   }
   for (const entry of entries) {
-    if (
-      entry.correctsEntryId &&
-      !reversedTargetIds.has(entry.correctsEntryId)
-    ) {
+    if (entry.correctsEntryId && !reversedTargetIds.has(entry.correctsEntryId)) {
       throw new Error("备份修正流水缺少对应的冲正事实");
     }
   }
-  // 同时执行卖空、有效事实图和分红再投入组级约束。
-  reduceLedger(entries, "9999-12-31");
+  // 导出顺序是业务日期倒序。沿原始事实向后恢复关联，可处理连续多次旧版修正。
+  let visited = 0;
+  for (const root of entries.filter((entry) => !entry.correctsEntryId)) {
+    let current = root;
+    while (true) {
+      visited++;
+      if (current.originDividendEntryId !== undefined) {
+        const origin = entriesById.get(current.originDividendEntryId);
+        if (
+          current.type !== "buy" ||
+          origin?.type !== "dividend" ||
+          origin.symbol !== current.symbol ||
+          origin.securityType !== current.securityType
+        ) {
+          throw new Error("备份买入流水的来源分红无效");
+        }
+      }
+      const next = replacements.get(current.id);
+      if (!next) break;
+      current = inheritDividendOrigin(next, current);
+      entriesById.set(current.id, current);
+    }
+  }
+  if (visited !== entries.length) throw new Error("备份修正流水存在循环引用");
+  const validated = [...entriesById.values()];
+  reduceLedger(validated, "9999-12-31");
+  return validated;
 }
 
 function assertFiniteRecord(
@@ -765,11 +783,11 @@ export function validateBackup(
   ) {
     throw new Error("备份结构或 schema 版本不兼容");
   }
-  assertLedgerGraph(backup.ledgerEntries);
+  const ledgerEntries = validateLedgerGraph(backup.ledgerEntries);
   assertBacktestExperiments(backup.backtestExperiments);
   assertMarketSnapshots(backup);
   assertDirectory(backup);
   assertWorkspace(backup.backtestWorkspace, backup.backtestExperiments);
   assertPendingDividends(backup.pendingDividends);
-  return backup as ValidatedBackupPayload;
+  return { ...backup, ledgerEntries } as ValidatedBackupPayload;
 }

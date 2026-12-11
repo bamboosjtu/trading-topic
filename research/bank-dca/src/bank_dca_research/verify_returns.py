@@ -3,20 +3,24 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
+import numpy as np
 import pandas as pd
 
 from .analysis import (
     build_index_level,
     build_repo_level,
     build_stock_level,
-    simulate_level_dca,
+    simulate_fixed_sample,
 )
 from .data_fetch import STOCKS
 from .paths import DATA_DIR
+from .snapshot import load_manifest, validate_snapshot_files
 
 
-def main():
+def verify_snapshot():
     prices = pd.read_csv(DATA_DIR / "stock_prices.csv", parse_dates=["date"])
     dividends = pd.read_csv(DATA_DIR / "dividends.csv", parse_dates=["date"])
     indices = pd.read_csv(DATA_DIR / "csi_indices.csv", parse_dates=["date"])
@@ -33,18 +37,19 @@ def main():
 
         total_level = build_stock_level(stock_prices, stock_dividends, True)
         price_level = build_stock_level(stock_prices, stock_dividends, False)
-        total_daily, total_summary = simulate_level_dca(total_level, "2020-01", "2026-07")
-        _, price_summary = simulate_level_dca(price_level, "2020-01", "2026-07")
+        total_daily, total_summary = simulate_fixed_sample(total_level, f"{name} {code} 总回报")
+        _, price_summary = simulate_fixed_sample(price_level, f"{name} {code} 价格")
         nav_error = float(
             (total_daily["asset_nav"] - total_daily["strategy_nav"]).abs().max()
         )
-        if nav_error > 1e-10:
+        if not np.isfinite(nav_error) or nav_error > 1e-10:
             raise AssertionError(f"{name} 总回报净值与策略净值不一致: {nav_error}")
         if total_summary["xirr_pct"] <= price_summary["xirr_pct"]:
             raise AssertionError(f"{name} 分红再投资没有提高固定样本XIRR")
 
         checks.append({
             "asset": name,
+            "periods": total_summary["periods"],
             "price_rows": len(stock_prices),
             "dividend_events": len(stock_dividends),
             "price_only_xirr_pct": price_summary["xirr_pct"],
@@ -58,12 +63,13 @@ def main():
     ]:
         total_level = build_index_level(indices[indices["code"] == total_code])
         price_level = build_index_level(indices[indices["code"] == price_code])
-        _, total_summary = simulate_level_dca(total_level, "2020-01", "2026-07")
-        _, price_summary = simulate_level_dca(price_level, "2020-01", "2026-07")
+        _, total_summary = simulate_fixed_sample(total_level, f"{name} {total_code}")
+        _, price_summary = simulate_fixed_sample(price_level, f"{name} {price_code}")
         if total_summary["xirr_pct"] <= price_summary["xirr_pct"]:
             raise AssertionError(f"{name}官方全收益指数未高于价格指数")
         checks.append({
             "asset": name,
+            "periods": total_summary["periods"],
             "price_rows": len(price_level),
             "dividend_events": "官方全收益指数内含",
             "price_only_xirr_pct": price_summary["xirr_pct"],
@@ -72,16 +78,16 @@ def main():
         })
 
     repo_level = build_repo_level(repo)
-    if repo_level.index.min() > pd.Timestamp("2020-01-02"):
-        raise AssertionError("逆回购数据不能完整覆盖固定样本")
+    _, repo_summary = simulate_fixed_sample(repo_level, "国债逆回购 204001")
     if not repo_level.is_monotonic_increasing:
         raise AssertionError("非负定盘利率构造的逆回购净值不应下降")
 
-    result = {
+    return {
         "status": "passed",
         "fixed_sample": "2020-01 to 2026-07",
         "checks": checks,
         "repo": {
+            "periods": repo_summary["periods"],
             "start": repo_level.index.min().strftime("%Y-%m-%d"),
             "end": repo_level.index.max().strftime("%Y-%m-%d"),
             "rows": len(repo_level),
@@ -92,10 +98,24 @@ def main():
             "不使用前复权价格作为历史买入价。"
         ),
     }
-    (DATA_DIR / "verification.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def write_verification(result):
+    with TemporaryDirectory(dir=DATA_DIR) as stage:
+        path = Path(stage) / "verification.json"
+        path.write_text(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+        path.replace(DATA_DIR / "verification.json")
+
+
+def main():
+    try:
+        result = verify_snapshot()
+        validate_snapshot_files(DATA_DIR, load_manifest(DATA_DIR))
+    except (ValueError, AssertionError, KeyError, OSError) as error:
+        write_verification({"status": "failed", "reason": str(error)})
+        raise
+    write_verification(result)
+    print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

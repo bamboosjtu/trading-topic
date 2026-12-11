@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -16,12 +14,11 @@ from .analysis import (
     build_repo_level,
     build_stock_level,
     rolling_backtest,
-    simulate_level_dca,
+    simulate_fixed_sample,
 )
 from .data_fetch import CSI_INDICES, STOCKS
 from .paths import DATA_DIR, REPORT_DIR
-START_YM = "2020-01"
-END_YM = "2026-07"
+from .snapshot import load_manifest, validate_snapshot_files
 HOLDING_YEARS = [3, 5, 10]
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei"]
@@ -42,25 +39,12 @@ COLORS = {
 
 
 def load_snapshot():
-    required = [
-        "stock_prices.csv",
-        "dividends.csv",
-        "csi_indices.csv",
-        "repo_204001.csv",
-        "manifest.json",
-    ]
-    missing = [name for name in required if not (DATA_DIR / name).exists()]
-    if missing:
-        raise FileNotFoundError(
-            "缺少数据快照 "
-            f"{missing}；请先运行 uv run --project research/bank-dca bank-dca-fetch"
-        )
-
+    manifest = load_manifest(DATA_DIR)
+    validate_snapshot_files(DATA_DIR, manifest)
     stocks = pd.read_csv(DATA_DIR / "stock_prices.csv", parse_dates=["date"])
     dividends = pd.read_csv(DATA_DIR / "dividends.csv", parse_dates=["date"])
     indices = pd.read_csv(DATA_DIR / "csi_indices.csv", parse_dates=["date"])
     repo = pd.read_csv(DATA_DIR / "repo_204001.csv", parse_dates=["date"])
-    manifest = json.loads((DATA_DIR / "manifest.json").read_text(encoding="utf-8"))
     return stocks, dividends, indices, repo, manifest
 
 
@@ -121,9 +105,7 @@ def fixed_backtests(levels, meta):
     daily_results = {}
     ordered_codes = ["REPO", "H00300", "H00905", *STOCKS.keys()]
     for code in ordered_codes:
-        daily, summary = simulate_level_dca(levels[code], START_YM, END_YM)
-        if summary is None:
-            continue
+        daily, summary = simulate_fixed_sample(levels[code], meta[code]["name"])
         daily_results[code] = daily
         rows.append({
             "code": code,
@@ -137,8 +119,8 @@ def fixed_backtests(levels, meta):
 def dividend_audit(levels, price_only_levels, meta):
     rows = []
     for code in [*STOCKS.keys(), "H00300", "H00905"]:
-        _, total_summary = simulate_level_dca(levels[code], START_YM, END_YM)
-        _, price_summary = simulate_level_dca(price_only_levels[code], START_YM, END_YM)
+        _, total_summary = simulate_fixed_sample(levels[code], meta[code]["name"])
+        _, price_summary = simulate_fixed_sample(price_only_levels[code], meta[code]["name"])
         rows.append({
             "code": code,
             "name": meta[code]["name"],

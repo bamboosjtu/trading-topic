@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BAIDU_SUSPEND_SOURCE,
+  QUANTSOURCE_SUSPEND_SOURCE,
   EASTMONEY_FUND_ANNOUNCEMENT_SUSPEND_SOURCE,
   EASTMONEY_SUSPEND_SOURCE,
   fetchBaiduTradingSuspensions,
+  fetchSuspensionBackup,
   fetchEastmoneyFundAnnouncementSuspensions,
   fetchTradingSuspensions,
   isEtfSymbol,
@@ -15,6 +17,105 @@ import {
 } from "./tradingSuspensions";
 
 const NOW = new Date("2026-08-08T05:00:00.000Z");
+
+function quantSourcePage(day: string) {
+  const data =
+    day === "2026-08-03"
+      ? [
+          {
+            symbol: "603221.SH",
+            market_type: "ab",
+            security_type: "stock",
+            exchange_code: "SH",
+            trading_suspension_time: day,
+            trading_resumption_time: "2026-08-06",
+          },
+        ]
+      : [];
+  return {
+    data,
+    meta: {
+      interface: "stock_cn_a_trading_suspension_calendar",
+      api_version: "2",
+      pagination: null,
+      row_count: data.length,
+      data_status: data.length ? "complete" : "empty",
+    },
+  };
+}
+
+describe("备用停复牌日历", () => {
+  it("百度拒绝请求时核验所有日期，保留真实来源和失败原因", async () => {
+    const dates: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input) => {
+        const url = new URL(String(input));
+        if (url.host !== "quantsource.cc") return new Response("", { status: 403 });
+        const day = url.searchParams.get("trade_date")!;
+        dates.push(day);
+        return Response.json(quantSourcePage(day));
+      }),
+    );
+    const result = await fetchTradingSuspensions(["603221"], "2026-08-03", "2026-08-06", {
+      now: () => NOW,
+      sleep: vi.fn(),
+    });
+    expect(dates).toEqual(["2026-08-03", "2026-08-04", "2026-08-05", "2026-08-06"]);
+    expect(result).toMatchObject({
+      sourceKey: QUANTSOURCE_SUSPEND_SOURCE,
+      fallbackUsed: true,
+      byStartDate: true,
+      fallbackReason: expect.stringContaining("百度停复牌请求失败：HTTP 403"),
+      rows: [
+        {
+          symbol: "603221",
+          source: QUANTSOURCE_SUSPEND_SOURCE,
+          startDate: "2026-08-03",
+          endDate: "2026-08-05",
+        },
+      ],
+    });
+  });
+
+  it.each(["缺日", "分页", "数量不符", "未复牌", "日期不符", "复牌日冲突"])(
+    "拒绝不完整的备用证据：%s",
+    async (problem) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input) => {
+          const url = new URL(String(input));
+          const day = url.searchParams.get("trade_date");
+          if (!day || (problem === "缺日" && day === "2026-08-04"))
+            return new Response("", { status: 503 });
+          const page = quantSourcePage(day);
+          if (problem === "分页")
+            return Response.json({
+              ...page,
+              meta: { ...page.meta, pagination: { next: 2 } },
+            });
+          if (problem === "数量不符") page.meta.row_count++;
+          if (page.data.length) {
+            if (problem === "未复牌") page.data[0].trading_resumption_time = "";
+            if (problem === "日期不符")
+              page.data[0].trading_suspension_time = "2026-08-01";
+            if (problem === "复牌日冲突") {
+              page.data.push({ ...page.data[0], trading_resumption_time: "2026-08-07" });
+              page.meta.row_count++;
+            }
+          }
+          return Response.json(page);
+        }),
+      );
+      await expect(
+        fetchSuspensionBackup(["603221"], "2026-08-03", "2026-08-04", {
+          now: () => NOW,
+          sleep: vi.fn(),
+        }),
+      ).rejects.toThrow("QuantSource");
+    },
+  );
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

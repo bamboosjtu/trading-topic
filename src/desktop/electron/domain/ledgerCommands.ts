@@ -171,6 +171,27 @@ function impactState(
   };
 }
 
+/** 普通修正继承被替换事实的分红来源，备份恢复也按同一规则补齐旧版本。 */
+export function inheritDividendOrigin<T extends LedgerEntryInput>(
+  replacement: T,
+  target: LedgerEntry,
+): T {
+  const origin = target.originDividendEntryId;
+  if (
+    (replacement.originDividendEntryId !== undefined &&
+      replacement.originDividendEntryId !== origin) ||
+    (origin &&
+      (replacement.type !== "buy" ||
+        replacement.symbol !== target.symbol ||
+        replacement.securityType !== target.securityType))
+  ) {
+    throw new Error("修正流水的关联关系与原事实不一致");
+  }
+  return origin && !replacement.originDividendEntryId
+    ? { ...replacement, originDividendEntryId: origin }
+    : replacement;
+}
+
 export function previewLedgerMutation(
   entries: readonly LedgerEntry[],
   input: LedgerEntryInput,
@@ -190,7 +211,7 @@ export function previewLedgerMutation(
     throw new Error("该流水已经被冲正或修正");
   }
   const normalizedInput = normalizeLedgerInput(
-    input,
+    target ? inheritDividendOrigin(input, target) : input,
     asOf,
     tradeDateContext,
   );
@@ -210,7 +231,10 @@ export function previewLedgerMutation(
     if (origin.type !== "dividend") {
       throw new Error("originDividendEntryId 指向的记录不是分红类型");
     }
-    if (origin.symbol !== normalizedInput.symbol) {
+    if (
+      origin.symbol !== normalizedInput.symbol ||
+      origin.securityType !== normalizedInput.securityType
+    ) {
       throw new Error("originDividendEntryId 指向的分红记录证券代码不一致");
     }
   }

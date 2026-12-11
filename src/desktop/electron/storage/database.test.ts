@@ -143,6 +143,17 @@ afterEach(() => {
 });
 
 describe("LocalDatabase", () => {
+  it("按起始日发布的停复牌日历保留跨入查询窗口的旧证据", async () => {
+    const db = await openDatabase(":memory:");
+    const base = { symbol: "603221", reason: "suspension" as const, source: "reported-events",
+      fetchedAt: "2026-08-07T01:00:00Z", endDate: "2026-08-05" };
+    db.insertTradingInterruptions([{ ...base, startDate: "2026-08-01" }, { ...base, startDate: "2026-08-04" }]);
+    db.replaceTradingInterruptionsInRangeBySourcesAtomically({
+      symbol: base.symbol, sources: [base.source], startDate: "2026-08-03", endDate: "2026-08-06",
+      byStartDate: true, interruptions: [],
+    });
+    expect(db.listTradingInterruptionsBySymbol(base.symbol).map(row => row.startDate)).toEqual(["2026-08-01"]);
+  });
   it("持久化入口拒绝缺少结构化数据质量的回测试验", async () => {
     const directory = mkdtempSync(
       join(tmpdir(), "stock-income-invalid-quality-"),

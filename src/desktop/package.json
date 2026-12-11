@@ -24,7 +24,7 @@
     "test:contract": "vitest run --project=contract",
     "test:integration": "vitest run --project=integration",
     "smoke:market-data": "node scripts/run-market-data-smoke.mjs",
-    "release": "npm ci && npm run typecheck && npm run lint && npm test && npm run build && npm run smoke:app && npm run check:package && npm run smoke:market-data && npm run pack:portable",
+    "release": "npm ci && npm run typecheck && npm run lint && npm test && npm run build && npm run check:package && npm run smoke:market-data && node scripts/pack-portable.mjs --smoke",
     "preview": "electron-vite preview",
     "lint": "eslint .",
     "format": "prettier --write \"electron/**/*.ts\" \"renderer/src/**/*.{ts,tsx}\" \"shared/**/*.ts\" \"scripts/**/*.mjs\"",
@@ -69,6 +69,7 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@streamparser/json": "^0.0.26",
     "better-sqlite3": "^13.0.1",
     "dayjs": "^1.11.21",
     "exceljs": "^4.4.0"
@@ -83,18 +84,20 @@
     "files": [
       "out/**/*",
       "package.json",
-      "THIRD_PARTY_NOTICES.md"
+      "THIRD_PARTY_NOTICES.md",
+      "!node_modules/better-sqlite3/build/{Debug,Release}/obj{,/**/*}"
     ],
     "asar": true,
     "asarUnpack": [
-      "node_modules/better-sqlite3/**/*"
+      "node_modules/better-sqlite3/prebuilds/win32-x64.node",
+      "node_modules/better-sqlite3/build/Release/better_sqlite3.node"
     ],
     "electronDist": "node_modules/electron/dist",
     "npmRebuild": true,
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "zip",
           "arch": [
             "x64"
           ]

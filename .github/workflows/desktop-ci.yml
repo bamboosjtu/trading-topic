@@ -49,11 +49,9 @@ jobs:
       # 发布前由维护者执行 npm run smoke:market-data 并提交证据。
 
   app-smoke:
-    # 真实 Electron 启动冒烟：需要构建后的 out/。首次引入时标记 continue-on-error，
-    # 待确认 GitHub Windows runner 的 GUI 会话稳定后改为阻断。
+    # 解压实际交付的 ZIP，直接启动应用并检查沙箱、IPC 和 EXE 同级的账本。
     runs-on: windows-latest
     needs: verify
-    continue-on-error: true
     defaults:
       run:
         working-directory: src/desktop
@@ -68,5 +66,5 @@ jobs:
         run: npm ci
       - name: Build
         run: npm run build
-      - name: App boot smoke
-        run: npm run smoke:app
+      - name: Extract and launch portable ZIP
+        run: node scripts/pack-portable.mjs --smoke

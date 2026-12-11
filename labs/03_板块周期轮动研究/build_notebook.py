@@ -32,8 +32,8 @@ cells = [
         0.040；12个月动量相对较强，平均Rank IC为0.071，朴素t值2.28，过去12个月
         Top 3在下月平均领先其余行业0.88个百分点。
 
-        预先指定的“12个月动量Top 3、单边成本20 bp”在2011-01至2026-06实现10.41%
-        CAGR，高于十大行业等权的3.92%和沪深300的3.04%，但最大回撤为-46.66%，深于
+        预先指定的“12个月动量Top 3、单边成本20 bp”在2011-01至2026-06实现10.38%
+        CAGR，高于十大行业等权的3.92%和沪深300的3.04%，但最大回撤为-46.67%，深于
         两个基准。它在2015—2019年落后行业等权，超额收益主要在2020年以来扩大，因此
         结论是“存在中长期、阶段敏感的轮动证据”，不是稳定可预测的轮动定律。
         """
@@ -699,7 +699,9 @@ cells = [
             held = target.shift(1)
             gross = (held * sector_returns).sum(axis=1, min_count=1)
             gross = gross.where(held.sum(axis=1).gt(0))
-            turnover = 0.5 * held.diff().abs().sum(axis=1)
+            # 上月收盘持仓按上月各行业收益漂移，再调回本月目标权重。
+            end_weights = held.mul(1 + sector_returns).div(1 + gross, axis=0)
+            turnover = 0.5 * (held - end_weights.shift(1)).abs().sum(axis=1)
             first_invested = held.sum(axis=1).gt(0) & held.shift(1).sum(axis=1).eq(0)
             turnover.loc[first_invested] = 1.0
             return pd.DataFrame({"gross_return": gross, "turnover": turnover})
@@ -718,7 +720,7 @@ cells = [
                 if clean.std(ddof=1) > 0
                 else np.nan
             )
-            max_drawdown = (wealth / wealth.cummax() - 1).min()
+            max_drawdown = (wealth / wealth.cummax().clip(lower=1.0) - 1).min()
             aligned_turnover = (
                 turnover.reindex(clean.index).dropna()
                 if turnover is not None
@@ -856,7 +858,9 @@ cells = [
                     {
                         "period": period_name,
                         "series": series_name,
-                        **performance_metrics(sub_returns),
+                        **performance_metrics(
+                            sub_returns, reference["turnover"] if series_name == comparison_returns.columns[0] else None
+                        ),
                     }
                 )
         subperiod_table = pd.DataFrame(subperiod_rows)
@@ -935,7 +939,7 @@ cells = [
         3. **参数方向大体一致**：六个动量参数组合扣20 bp后的CAGR均高于行业等权和
            沪深300，但12个月参数明显最好，仍存在参数选择和多重检验风险。
         4. **成本不是主要反驳，回撤与阶段性才是**：参考规则在50 bp成本下CAGR仍为
-           9.75%，但最大回撤-46.66%，且2015—2019年落后行业等权。
+           9.68%；基准成本20 bp时最大回撤为-46.67%，且2015—2019年落后行业等权。
         5. **可实施性尚未闭环**：行业价格指数不含分红，早期ETF产品并不完备，
            本结果不能直接等同于真实ETF组合收益。
 

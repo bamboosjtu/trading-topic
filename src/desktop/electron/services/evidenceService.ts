@@ -4,7 +4,6 @@ import type {
 } from "../../shared/contracts";
 import {
   AUTOMATIC_SUSPEND_SOURCES,
-  BAIDU_SUSPEND_SOURCE,
   EASTMONEY_FUND_ANNOUNCEMENT_SUSPEND_SOURCE,
   fetchEastmoneyFundAnnouncementSuspensions,
   fetchTradingSuspensions,
@@ -37,7 +36,7 @@ export class EvidenceService {
       (symbol) => !isEtfSymbol(symbol),
     );
 
-    // 股票停牌证据：东财个股日历主源 + 百度备用（主备路由）
+    // 股票停牌证据：东财个股日历主源 + 独立停复牌日历备用（主备路由）
     if (stockSymbols.length) {
       try {
         const result = await fetchTradingSuspensions(
@@ -46,7 +45,7 @@ export class EvidenceService {
           endDate,
         );
         const sourcesToReplace = result.fallbackUsed
-          ? [BAIDU_SUSPEND_SOURCE]
+          ? [result.sourceKey]
           : AUTOMATIC_SUSPEND_SOURCES;
         for (const symbol of stockSymbols) {
           const interruptions = result.rows.filter(
@@ -55,6 +54,7 @@ export class EvidenceService {
           this.database.replaceTradingInterruptionsInRangeBySourcesAtomically({
             symbol,
             sources: sourcesToReplace,
+            byStartDate: result.byStartDate,
             startDate: result.coverageStart,
             endDate: result.coverageEnd,
             interruptions,

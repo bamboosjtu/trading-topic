@@ -20,7 +20,7 @@
 
 ## 运行
 
-从仓库根目录依次执行：
+从仓库根目录可分别执行两个 Notebook。
 
 ```powershell
 uv sync --project labs
@@ -32,7 +32,11 @@ uv run --project labs jupyter nbconvert --to notebook --execute --inplace `
   --ExecutePreprocessor.timeout=900
 ```
 
-第二个 Notebook 读取第一个 Notebook 生成的分类与市值快照，因此必须按顺序运行。
+默认模式下，两个 Notebook 都读取仓库中的[历史行业选样快照](snapshots/2026-07-29/industry_selection.json)。分类 Notebook 可离线重放选样，相关性 Notebook 另行取得研究区间的指数历史。结果写入 `data/analysis/2026-07-29/`。
+
+快照取自提交 `b4ece13` 已保存的两个 Notebook 输出，保留前十行业的代码、排名、成分数、市值和已发布的占比精度。原始 5,200 条逐股分类和报价未随仓库分发，这份归档支持重现当时的选样。
+
+实时刷新时，在目标交易日收盘后设置环境变量 `LAB02_REFRESH_DATE` 为当天的 `YYYY-MM-DD`，再运行分类 Notebook。程序核对上海采集时间、成分计入日期、腾讯收盘时间及 ETF 来源日期，使用当日收盘总市值。每次采集写入 `data/refresh/<目标日>/<运行目录>/`。清除该环境变量即可回到历史模式。
 
 ## 固定研究口径
 

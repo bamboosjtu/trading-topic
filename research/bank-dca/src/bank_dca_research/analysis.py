@@ -178,6 +178,25 @@ def simulate_level_dca(
     return daily.reset_index(names="date"), summary
 
 
+def simulate_fixed_sample(level, asset):
+    """只对覆盖固定样本的序列出具可比结果，截止日之后的数据不参与估值。"""
+    start, cutoff = pd.Timestamp("2020-01-02"), pd.Timestamp("2026-07-20")
+    sample = level.sort_index().loc[start:cutoff]
+    if start not in sample.index or cutoff not in sample.index:
+        raise ValueError(f"{asset} 固定样本须覆盖 {start.date()} 和 {cutoff.date()}")
+    months = pd.period_range(start, cutoff, freq="M")
+    missing = months.difference(sample.index.to_period("M"))
+    if len(missing):
+        raise ValueError(f"{asset} 固定样本缺少投入月份 {', '.join(map(str, missing))}")
+    if not np.isfinite(sample).all() or (sample <= 0).any():
+        raise ValueError(f"{asset} 固定样本净值无效")
+    daily, summary = simulate_level_dca(sample, months[0], months[-1])
+    metrics = [value for key, value in summary.items() if key not in {"start_date", "end_date"}]
+    if summary["periods"] != len(months) or not np.isfinite(metrics).all():
+        raise ValueError(f"{asset} 投入期数异常或固定样本指标非有限值")
+    return daily, summary
+
+
 def rolling_backtest(level, holding_years):
     """生成固定期限、各自到期月估值的全部滚动定投窗口。"""
     level = level.dropna().sort_index()

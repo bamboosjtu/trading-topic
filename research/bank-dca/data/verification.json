@@ -4,6 +4,7 @@
   "checks": [
     {
       "asset": "工商银行",
+      "periods": 79,
       "price_rows": 4772,
       "dividend_events": 22,
       "price_only_xirr_pct": 11.108316834765144,
@@ -12,6 +13,7 @@
     },
     {
       "asset": "建设银行",
+      "periods": 79,
       "price_rows": 4555,
       "dividend_events": 22,
       "price_only_xirr_pct": 12.645359907544302,
@@ -20,6 +22,7 @@
     },
     {
       "asset": "农业银行",
+      "periods": 79,
       "price_rows": 3884,
       "dividend_events": 18,
       "price_only_xirr_pct": 16.977383721157562,
@@ -28,6 +31,7 @@
     },
     {
       "asset": "中国银行",
+      "periods": 79,
       "price_rows": 4855,
       "dividend_events": 22,
       "price_only_xirr_pct": 13.768574748456109,
@@ -36,6 +40,7 @@
     },
     {
       "asset": "招商银行",
+      "periods": 79,
       "price_rows": 4932,
       "dividend_events": 27,
       "price_only_xirr_pct": 0.34106064329393576,
@@ -44,6 +49,7 @@
     },
     {
       "asset": "兴业银行",
+      "periods": 79,
       "price_rows": 4701,
       "dividend_events": 21,
       "price_only_xirr_pct": -0.020128084382400154,
@@ -52,6 +58,7 @@
     },
     {
       "asset": "民生银行",
+      "periods": 79,
       "price_rows": 4963,
       "dividend_events": 35,
       "price_only_xirr_pct": -4.687870873891757,
@@ -60,6 +67,7 @@
     },
     {
       "asset": "沪深300",
+      "periods": 79,
       "price_rows": 4989,
       "dividend_events": "官方全收益指数内含",
       "price_only_xirr_pct": 2.8805947208135887,
@@ -68,6 +76,7 @@
     },
     {
       "asset": "中证500",
+      "periods": 79,
       "price_rows": 4990,
       "dividend_events": "官方全收益指数内含",
       "price_only_xirr_pct": 5.5700274080833845,
@@ -76,6 +85,7 @@
     }
   ],
   "repo": {
+    "periods": 79,
     "start": "2016-07-26",
     "end": "2026-07-20",
     "rows": 2423,

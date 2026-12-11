@@ -145,7 +145,7 @@ src/desktop/
 | 股票公司行动 | 东方财富 `RPT_SHAREBONUS_DET` | 同花顺 F10；巨潮公告提供已评审差异化分红校准向量 |
 | 股票配股 | 东方财富 `RPT_IPO_ALLOTMENT` | 同花顺 F10；只报告不参与 |
 | ETF 现金分红 | 新浪累计分红因子 | 东方财富基金 F10 校验、补漏与整段备用 |
-| 股票停复牌 | 东方财富 `RPT_STOCKCALENDAR`（`EVENT_TYPE_CODE=023`） | 百度股市通 `notify_suspend` 整段备用；人工公告补证 |
+| 股票停复牌 | 东方财富 `RPT_STOCKCALENDAR`（`EVENT_TYPE_CODE=023`） | 百度股市通 / QuantSource 逐日披露备用；人工公告补证 |
 | ETF 停牌 | 东方财富基金公告列表 `JJGG` + 公告正文 | 无结构化备用；人工公告补证 |
 | 年度交易日历 | 应用内置上交所年度休市安排 | 当前年度非 `official` 时发布构建失败 |
 
@@ -158,14 +158,15 @@ src/desktop/
 ## 5. 本地数据库与文件
 
 使用 `better-sqlite3` 在 Electron 主进程直接读写 `app.getPath("userData")/stock-income.sqlite`。
+Windows 便携版从 `process.execPath` 定位解压后的 EXE，将 `userData` 和 `sessionData` 指向同级 `data/`。开发模式沿用项目内的 `.userData/`。
 
 - R1 唯一数据库基线为 Schema 1，并写入固定 schema fingerprint 与 DDL 形状指纹；
   只允许创建空的新库或打开版本、表集合和指纹全部匹配的当前库。旧版本、同版本旧结构、
   缺表或指纹不匹配均保持原文件不变并阻止启动；不迁移、不自动删除；
 - 备份契约与 Schema 1 的当前发布 fingerprint 同步。`validateBackup()` 在覆盖事务前
-  依次验证账本 ID/数值/引用图、事实类型专属字段、`reduceLedger()` 完整性、关联组约束、
+  依次验证账本 ID/数值/引用图、事实类型专属字段、`reduceLedger()` 完整性、关联买入对来源分红的引用、
   回测试验与结果、行情价格与覆盖、公司行动、证券目录 provenance 与工作区引用；
-- 恢复前由 main 进程生成当前库安全备份；安全备份不替代输入校验；
+- 恢复时 worker 分块读取并校验 JSON，主进程随后以同一 JSON 写入器原子保存当前库的安全备份。安全备份落盘期间数据库若发生写入，本次覆盖终止；
 - `app_logs` 只保留最近 5,000 条，仅用于诊断；
 - 持仓、流水与收益日历 XLSX 均在主进程生成，渲染进程不接触文件路径与文件系统。
 
@@ -174,22 +175,19 @@ src/desktop/
 价格和 K 线适配器共享 `MarketFetchResult<T>`：`rows`、`requestedThrough`、`dataCutoff`、
 `tailStatus`、`issues`、`provenance` 均不可省略。
 
-- 严格回测：只接受 `complete` 或独立交易日历确认的 `confirmed_non_trading`；
-  `incomplete` 在领域计算和 SQLite 写入前终止；
+- 严格回测的不复权价格只接受 `complete` 或独立交易日历确认的 `confirmed_non_trading`；
+  `incomplete` 在领域计算和 SQLite 写入前终止。仅前复权失败时实验仍可保存，图表记录错误或缺失原因；
 - 实盘查看：可暂存两源中 `dataCutoff` 更新的不完整结果，但页面状态为 `partial`，
   覆盖只记录到实际截止日，下一次继续补齐尾部；
 - 法定休市：由年度 official 日历证明；双源空响应本身不是证据；
 - 个股停牌：必须有证券级明确证据才能沿用前收盘估值并标记估值状态。停复牌证据
-  由 `evidenceService` 维护（东方财富逐证券历史事件主源、百度整段备用、ETF 走基金公告），
+  由 `evidenceService` 维护（东方财富逐证券历史事件主源、百度 / QuantSource 独立备用、ETF 走基金公告），
   人工公告证据与自动证据分离且自动同步不删除；
 - 实盘行情表只接受不复权快照：主键不含 `adjustment`，混入前复权行会在存储层被拒绝。
 
 ## 7. 收益归因状态
 
-实盘领域统一通过 `InvestmentCashProjection` 从当前有效事实投影外部买入、外部分红、
-外部现金流、关联买入内部资金额和 `pendingReinvestmentCash`。分红到账增加内部投资现金，
-关联买入消耗，超额支出才属于外部投入；剩余现金跨日进入资本基数，并仅在其事实日期
-不晚于估值截止日时加入同日的期末 XIRR 资产。账本净投入、日度归因和 XIRR 共用该定义。
+实盘领域通过 `projectInvestmentCash` 按业务日投影有效流水。买入含费支出全额记负现金流，卖出净收入和现金分红到账记正现金流。关联买入保留来源分红引用供审计，两笔事实分别进入现金流。期末 XIRR 资产取估值截止日持仓市值。日度资本基数由期初持仓市值与当日全部买入支出构成。
 
 若任一买入、卖出或分红晚于估值截止日，事实类累计指标继续重算，正式市值、投资总收益、
 XIRR、期间收益和对应日度归因统一进入 `null / partial`。该状态不单独持久化，修正或

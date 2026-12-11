@@ -324,7 +324,7 @@ describe.skipIf(!RUN_SMOKE)("真实行情受控联网冒烟", () => {
           .filter((item) => item.status !== "available")
           .map(
             (item) =>
-              `${item.id}=${item.status}：${item.detail}${item.fallbackReason ? `；主源失败：${item.fallbackReason}` : ""}`,
+              `${item.id}=${item.status}：${item.detail}${item.fallbackReason ? `；来源切换原因：${item.fallbackReason}` : ""}`,
           )
           .join("；");
         throw new Error(`数据源健康门禁未通过：${failures}`);
@@ -336,7 +336,7 @@ describe.skipIf(!RUN_SMOKE)("真实行情受控联网冒烟", () => {
           "stock_corporate_actions",
           "etf_corporate_actions",
           "eastmoney_suspensions",
-          "baidu_suspensions",
+          "stock_suspension_backup",
         ]),
       );
 

@@ -72,20 +72,23 @@ npm run smoke:app
 # 成功或失败都会写入 artifacts/market-data-smoke.json（observed / simulated 两段）
 npm run smoke:market-data
 
-# 生成 release/portable-build-<时间戳>-<进程号>/攒股收息-<版本>-portable-x64.exe
+# 生成 release/portable-build-<批次>/攒股收息-<版本>-portable-x64.zip
 npm run pack:portable
 
-# 完整发布链：npm ci → typecheck → lint → test → build → smoke:app
-#            → check:package → smoke:market-data → pack
+# 完整发布：安装项目依赖、检查、测试、构建、检查包内容、联网验证、解压并启动 ZIP 中的 EXE
 npm run release
 ```
+
+两个命令都在项目内生成一个 ZIP。在资源管理器中右键 ZIP，选择“全部解压”，目标选一个可写文件夹。打开解压后的文件夹，双击 `dividend-desk.exe`。应用直接从这里运行，账本和会话数据保存在同级 `data/`。搬迁时复制整个文件夹。升级时先退出应用，保留原有 `data/`；使用更早版本的用户也可通过设置页导出、恢复 JSON 备份。
+
+`npm run smoke:app` 使用项目里的 Electron 检查已有的 `out/`。`npm run release` 将成品 ZIP 解压到新建的测试目录，在原有的 `TEMP`、`TMP` 环境中直接启动 EXE，检查渲染器沙箱、IPC 和同级 SQLite 账本。失败时终端显示退出码，并保留 ZIP。[发布手册](../../docs/product/RUNBOOK.md)
 
 构建门禁（`prebuild` / `pretest`）会检查：当前年度交易日历为 official、最大 15 年
 区间年度齐全、产品代码没有跨域引用、CSS 没有新增未登记颜色。
 
 CI（`.github/workflows/desktop-ci.yml`）在 Windows runner 上依次执行：日历/域隔离/
 颜色三道门禁、typecheck、lint、带覆盖率的测试、构建、打包内容检查；应用启动冒烟
-单独成 job。`.github/workflows/desktop-calendar-watch.yml` 每月检查年度日历，
+单独成 job。`.github/workflows/desktop-calendar-watch.yml` 每月检查年度日历，在北京时间 12 月额外检查次年是否已录入官方安排，
 在跨年前暴露 2027 安排缺失。
 
 ## 能力摘要

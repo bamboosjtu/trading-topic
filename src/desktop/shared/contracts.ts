@@ -774,7 +774,7 @@ export type DataSourceHealthId =
   | "stock_corporate_actions"
   | "etf_corporate_actions"
   | "eastmoney_suspensions"
-  | "baidu_suspensions";
+  | "stock_suspension_backup";
 
 /** 设置页一次显式联网探测的单项结果，不作为业务数据或持久化证据。 */
 export interface DataSourceHealthItem {

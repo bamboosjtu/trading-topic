@@ -1,5 +1,5 @@
 {
-  "executedAt": "2026-12-07T14:07:22.959Z",
+  "executedAt": "2026-12-11T00:13:03.100Z",
   "status": "passed",
   "requestRange": {
     "startDate": "2026-07-20",
@@ -16,7 +16,7 @@
         "source": "新浪财经 ETF 主目录；沪深交易所官方目录校验并补全（重合 1722/1722）",
         "primarySource": "sina",
         "fallbackUsed": false,
-        "fetchedAt": "2026-12-07T14:07:24.504Z"
+        "fetchedAt": "2026-12-11T00:13:04.224Z"
       }
     },
     "checks": [
@@ -97,8 +97,8 @@
         "label": "收盘后最新已完成交易日",
         "symbol": "600036",
         "source": "tencent",
-        "requestedCutoff": "2026-12-07",
-        "dataCutoff": "2026-12-07",
+        "requestedCutoff": "2026-12-10",
+        "dataCutoff": "2026-12-10",
         "fallbackUsed": false
       },
       {
@@ -160,7 +160,7 @@
       }
     ],
     "sourceHealth": {
-      "checkedAt": "2026-12-07T14:07:35.669Z",
+      "checkedAt": "2026-12-11T00:13:15.137Z",
       "status": "available",
       "items": [
         {
@@ -169,8 +169,8 @@
           "route": "上交所 + 深交所 + 北交所复合主源",
           "source": "上交所、深交所、北交所 A 股代码表（产品域独立适配）",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:29.412Z",
-          "latencyMs": 2251,
+          "checkedAt": "2026-12-11T00:13:09.361Z",
+          "latencyMs": 2459,
           "detail": "5582 只，三地复合目录通过完整性门槛"
         },
         {
@@ -179,8 +179,8 @@
           "route": "新浪主源 + 沪深交易所官方校验 / 整段备用",
           "source": "新浪财经 ETF 主目录；沪深交易所官方目录校验并补全（重合 1722/1722）",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:31.242Z",
-          "latencyMs": 1830,
+          "checkedAt": "2026-12-11T00:13:11.092Z",
+          "latencyMs": 1731,
           "detail": "1722 只，新浪主目录与沪深交易所官方目录校验通过"
         },
         {
@@ -189,10 +189,10 @@
           "route": "腾讯主源",
           "source": "腾讯财经 newfqkline（产品域独立适配）",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:27.287Z",
-          "latencyMs": 123,
-          "detail": "600519 2026-11-16..2026-12-06：不复权 15 行，前复权 15 行",
-          "dataCutoff": "2026-12-04"
+          "checkedAt": "2026-12-11T00:13:07.081Z",
+          "latencyMs": 175,
+          "detail": "600519 2026-11-20..2026-12-10：不复权 15 行，前复权 15 行",
+          "dataCutoff": "2026-12-10"
         },
         {
           "id": "sina_market",
@@ -200,10 +200,10 @@
           "route": "新浪整段备用",
           "source": "新浪财经 K 线（产品域独立适配）",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:27.910Z",
-          "latencyMs": 745,
-          "detail": "600519 2026-11-16..2026-12-06：不复权 15 行，前复权 15 行",
-          "dataCutoff": "2026-12-04"
+          "checkedAt": "2026-12-11T00:13:07.628Z",
+          "latencyMs": 721,
+          "detail": "600519 2026-11-20..2026-12-10：不复权 15 行，前复权 15 行",
+          "dataCutoff": "2026-12-10"
         },
         {
           "id": "stock_corporate_actions",
@@ -211,9 +211,9 @@
           "route": "东方财富 + 同花顺已实施记录合并 / 互为整段备用",
           "source": "东方财富公司行动 + 同花顺 F10 实施记录合并；分红重合 5 条、东财独有 0 条、同花顺独有 1 条；配股重合 0 条、东财独有 0 条、同花顺独有 0 条",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:32.670Z",
-          "latencyMs": 223,
-          "detail": "600519 2023-12-07..2026-12-06：分红送转 6 条，配股 0 条",
+          "checkedAt": "2026-12-11T00:13:12.506Z",
+          "latencyMs": 207,
+          "detail": "600519 2023-12-11..2026-12-10：分红送转 6 条，配股 0 条",
           "dataCutoff": "2026-06-26"
         },
         {
@@ -222,9 +222,9 @@
           "route": "新浪累计分红 + 东方财富基金 F10 记录合并 / 互为整段备用",
           "source": "新浪 ETF 累计分红 + 东方财富基金 F10 实施记录合并；重合 3 条，新浪独有 0 条，东财独有 0 条",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:34.121Z",
-          "latencyMs": 236,
-          "detail": "510050 2023-12-07..2026-12-06：现金分红 3 条",
+          "checkedAt": "2026-12-11T00:13:13.805Z",
+          "latencyMs": 85,
+          "detail": "510050 2023-12-11..2026-12-10：现金分红 3 条",
           "dataCutoff": "2026-12-02"
         },
         {
@@ -233,20 +233,20 @@
           "route": "东方财富按证券历史事件主源",
           "source": "东方财富个股日历（历史停牌事件）",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:35.397Z",
-          "latencyMs": 68,
+          "checkedAt": "2026-12-11T00:13:15.108Z",
+          "latencyMs": 88,
           "detail": "603221 2026-08-03..2026-08-06：1 条，证券级历史全分页、事件类型和全天时段解析通过",
           "dataCutoff": "2026-08-06"
         },
         {
-          "id": "baidu_suspensions",
+          "id": "stock_suspension_backup",
           "capability": "证券停复牌备用",
-          "route": "百度股市通独立备用源",
+          "route": "百度股市通 → QuantSource 独立备用路由",
           "source": "百度股市通交易提醒（停复牌）",
           "status": "available",
-          "checkedAt": "2026-12-07T14:07:35.669Z",
-          "latencyMs": 338,
-          "detail": "603221 2026-08-03..2026-08-06：1 条，独立备用源日期覆盖和分页通过",
+          "checkedAt": "2026-12-11T00:13:15.137Z",
+          "latencyMs": 116,
+          "detail": "603221 2026-08-03..2026-08-06：独立备用源日期覆盖与闭合区间通过",
           "dataCutoff": "2026-08-06"
         }
       ]

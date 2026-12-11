@@ -105,6 +105,10 @@ export class LocalDatabase {
     return SCHEMA_VERSION;
   }
 
+  changeCount(): number {
+    return this.database.prepare("SELECT total_changes()").pluck().get() as number;
+  }
+
   /**
    * 返回当前 Schema 的固定指纹，供调用方在 `validateBackup` 时传入。
    *
@@ -380,8 +384,8 @@ export class LocalDatabase {
     pendingId: string;
     dividendEntry: LedgerEntry;
     actualAmount: number;
-  }): void {
-    confirmPendingDividendAtomicallyFrom(this.database, params);
+  }): LedgerEntry {
+    return confirmPendingDividendAtomicallyFrom(this.database, params);
   }
 
   findPendingDividend(
@@ -493,6 +497,7 @@ export class LocalDatabase {
   replaceTradingInterruptionsInRangeBySourcesAtomically(params: {
     symbol: string;
     sources: readonly string[];
+    byStartDate?: boolean;
     startDate: string;
     endDate: string;
     interruptions: readonly SecurityTradingInterruption[];

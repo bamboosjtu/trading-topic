@@ -22,7 +22,7 @@ import {
 } from "./tencent";
 import { fetchVerifiedCorporateActions } from "./corporateActions";
 import {
-  fetchBaiduTradingSuspensions,
+  fetchSuspensionBackup,
   fetchEastmoneyTradingSuspensions,
   type TradingSuspensionSourceResult,
 } from "./tradingSuspensions";
@@ -93,7 +93,7 @@ export interface DataSourceHealthDependencies {
     startDate: string,
     endDate: string,
   ): Promise<TradingSuspensionSourceResult>;
-  fetchBaiduTradingSuspensions(
+  fetchSuspensionBackup(
     symbols: readonly string[],
     startDate: string,
     endDate: string,
@@ -113,7 +113,7 @@ function defaultDependencies(): DataSourceHealthDependencies {
     fetchSinaBars: fetchSinaAdjustedBars,
     fetchCorporateActions: fetchVerifiedCorporateActions,
     fetchEastmoneyTradingSuspensions,
-    fetchBaiduTradingSuspensions,
+    fetchSuspensionBackup,
   };
 }
 
@@ -176,10 +176,10 @@ const definitions = {
     source: "东方财富个股日历停牌事件",
   },
   suspensionFallback: {
-    id: "baidu_suspensions",
+    id: "stock_suspension_backup",
     capability: "证券停复牌备用",
-    route: "百度股市通独立备用源",
-    source: "百度股市通交易提醒",
+    route: "百度股市通 → QuantSource 独立备用路由",
+    source: "股票停复牌独立备用路由",
   },
 } as const satisfies Record<string, ProbeDefinition>;
 
@@ -416,16 +416,21 @@ export async function checkDataSourceHealth(
       };
     }),
     runProbe(definitions.suspensionFallback, dependencies.now, async () => {
-      const result = await dependencies.fetchBaiduTradingSuspensions(
+      const result = await dependencies.fetchSuspensionBackup(
         [suspensionSymbol],
         suspensionStartDate,
         suspensionEndDate,
       );
-      assertRows("百度停复牌稳定样本", result.rows);
+      if (result.partialCoverage || result.unresolvedOpenIntervals ||
+          result.coverageStart !== suspensionStartDate || result.coverageEnd !== suspensionEndDate ||
+          !result.rows.some(row => row.symbol === suspensionSymbol &&
+            row.startDate === "2026-08-03" && row.endDate === "2026-08-05")) {
+        throw new Error("停复牌备用源未通过 603221 闭合区间与覆盖校验");
+      }
       return {
-        status: result.unresolvedOpenIntervals ? "degraded" : "available",
         source: result.source,
-        detail: `${suspensionSymbol} ${suspensionStartDate}..${suspensionEndDate}：${result.rows.length} 条，独立备用源日期覆盖和分页通过`,
+        detail: `${suspensionSymbol} ${suspensionStartDate}..${suspensionEndDate}：独立备用源日期覆盖与闭合区间通过`,
+        fallbackReason: result.previousSourceError,
         dataCutoff: result.coverageEnd,
       };
     }),

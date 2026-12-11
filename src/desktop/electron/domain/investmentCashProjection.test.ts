@@ -122,6 +122,9 @@ describe("证券投资现金流投影", () => {
       expect(projection.externalCashflows.map((flow) => flow.amount)).toEqual(
         externalFlows,
       );
+      expect(projection.externalCashflows.map((flow) => flow.date)).toEqual([
+        "2026-06-30", "2026-07-01", "2026-07-02",
+      ]);
       expect(state.netInvestment).toBe(netInvestment);
     },
   );

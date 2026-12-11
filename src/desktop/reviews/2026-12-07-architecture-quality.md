@@ -26,7 +26,7 @@
 | # | 严重度 | 问题 | 现状 | 关闭条件 |
 | --- | --- | --- | --- | --- |
 | 1 | P2（外部依赖） | 2027 年度官方休市安排未发布 | `2027.json` 为 `pending_official_schedule`；跨年构建会被有意阻断；`desktop-calendar-watch` 每月检查并提醒 | 上交所公告发布后录入年度 JSON 并跑通日历门禁 |
-| 2 | P2（环境限制） | 应用启动冒烟未在本地验证 | `npm run smoke:app` 在本沙箱无法启动 Electron（二进制退出 `0x80000003`，无 GUI 会话）；CI 已加独立 `app-smoke` job，首次运行结果未核验 | CI 的 `app-smoke` job 通过后移除 `continue-on-error` |
+| 2 | P2（发布验收） | Windows Low 完整性下的便携包启动失败 | 本机 Low 进程创建 Chromium 沙箱窗口站时收到 Win32 错误 5，随后以 `0x80000003` 退出。普通完整性对照已验证 renderer → IPC → SQLite。发布脚本与 CI 均解压成品 ZIP，直接启动其中的 EXE | 以实际 Low 进程启动便携 EXE，验证沙箱、IPC 和 SQLite |
 | 3 | P2（人工步骤） | 端到端 UI 走查与外部对账未做 | 启动链路已自动化，但五个页面的交互/可访问性走查、与成交单或公告的对账仍需人工执行 | 完成一次走查清单与至少一个标的的对账并留档 |
 
 ## 3. 验证结果

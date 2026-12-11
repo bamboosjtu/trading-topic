@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from textwrap import dedent
+from textwrap import dedent, indent
 
 import nbformat as nbf
 
@@ -16,6 +16,11 @@ def md(text: str):
 
 def code(text: str):
     return nbf.v4.new_code_cell(dedent(text).strip() + "\n")
+
+
+def refresh_code(text: str):
+    body = indent(dedent(text).strip(), "    ")
+    return nbf.v4.new_code_cell("if REFRESH_DATE:\n" + body + "\n")
 
 
 def write_notebook(name: str, cells: list) -> None:
@@ -41,8 +46,7 @@ classification_cells = [
         **实验目标**：形成可复查的 A 股行业分类与 ETF 行业初筛流程，为后续行业市值排名和
         走势相关性研究提供输入。
 
-        数据截止日为 **2026-07-29（最后完整交易日）**。本 Notebook 不使用 2026-07-30
-        盘中价格作为市值排名依据。
+        默认读取 **2026-07-29** 已归档的前十行业选样。实时采集需要显式设置刷新日期，输出保存在独立的当日目录。
         """
     ),
     md(
@@ -51,7 +55,7 @@ classification_cells = [
 
         | 对象 | 主分类依据 | 行情/市值 | 校验与边界 |
         | --- | --- | --- | --- |
-        | A 股 | 申万一级行业指数当前成分 | 腾讯财经实时行情 | 总市值按昨收回推至截止日；深交所官方行业仅作跨分类体系对照 |
+        | A 股 | 申万一级行业指数当前成分 | 腾讯财经收盘行情 | 历史样本按当时昨收回推，刷新使用当日收盘总市值；深交所官方行业仅作跨分类体系对照 |
         | ETF | 东财 ETF 清单与基金类型 | 东财/同花顺 ETF 清单互查 | 名称关键词只是初筛；权威结论仍需基金合同、招募说明书或跟踪指数说明 |
 
         申万一级行业是一套互斥的投资研究分类；交易所行业是监管口径，两者粒度不同，
@@ -65,6 +69,9 @@ classification_cells = [
         import math
         import time
         import urllib.request
+        import os
+        import sys
+        from datetime import date
         from pathlib import Path
 
         import akshare as ak
@@ -91,11 +98,23 @@ classification_cells = [
         if LAB_DIR is None:
             raise FileNotFoundError("请从仓库根目录或 labs/02_行业走势相关性研究 运行")
 
-        DATA_DIR = LAB_DIR / "data"
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        if str(LAB_DIR) not in sys.path:
+            sys.path.insert(0, str(LAB_DIR))
+        from classification_snapshot import (
+            HISTORICAL_DATE, historical_selection, refresh_directory, validate_market_snapshot,
+        )
 
-        SNAPSHOT_DATE = pd.Timestamp("2026-07-29")
+        REFRESH_DATE = os.environ.get("LAB02_REFRESH_DATE")
         RUN_DATE = pd.Timestamp.now(tz="Asia/Shanghai")
+        if REFRESH_DATE:
+            target = date.fromisoformat(REFRESH_DATE)
+            DATA_DIR = refresh_directory(LAB_DIR, target, RUN_DATE)
+            SNAPSHOT_DATE = pd.Timestamp(target)
+        else:
+            SNAPSHOT_DATE = pd.Timestamp(HISTORICAL_DATE)
+            fixed_top10, fixed_share = historical_selection(LAB_DIR)
+            display(fixed_top10)
+            print(f"历史前十行业市值占比 {fixed_share:.2%}")
         print("AKShare:", ak.__version__)
         print("运行时间:", RUN_DATE)
         print("市值快照截止日:", SNAPSHOT_DATE.date())
@@ -151,6 +170,7 @@ classification_cells = [
                         {
                             "symbol": key[2:],
                             "quote_name": values[1],
+                            "quote_time": values[30],
                             "price": number(3),
                             "last_close": number(4),
                             "mcap_current_yi": number(44),
@@ -175,7 +195,7 @@ classification_cells = [
         数据提供方；行业归属与市值因此不是同一接口内的自我验证。
         """
     ),
-    code(
+    refresh_code(
         """
         sw_realtime = ak.index_realtime_sw(symbol="一级行业").copy()
         sw_industries = (
@@ -240,17 +260,17 @@ classification_cells = [
         display(sw_industries)
         """
     ),
-    code(
+    refresh_code(
         """
-        # 腾讯实时总市值按 昨收/现价 回推至 2026-07-29 收盘。
+        # 采集当日收盘总市值；逐条检查行情时间与行业成分的计入日期。
         unique_symbols = sorted(stock_classification["symbol"].unique())
         quotes = tencent_quote(unique_symbols)
-        quotes["mcap_asof_yi"] = np.where(
-            quotes["price"].gt(0) & quotes["last_close"].gt(0),
-            quotes["mcap_current_yi"] * quotes["last_close"] / quotes["price"],
-            quotes["mcap_current_yi"],
+        validate_market_snapshot(
+            target, stock_classification["included_date"], quotes["quote_time"],
+            pd.Timestamp.now(tz="Asia/Shanghai"),
         )
-        quotes["mcap_method"] = "腾讯当前总市值×昨收/现价"
+        quotes["mcap_asof_yi"] = quotes["mcap_current_yi"]
+        quotes["mcap_method"] = "腾讯目标交易日收盘总市值"
         quotes["snapshot_date"] = SNAPSHOT_DATE
 
         stock_classification = stock_classification.merge(
@@ -332,7 +352,7 @@ classification_cells = [
         此处只检查代码连接是否合理并展示映射关系，不用它覆盖申万分类。
         """
     ),
-    code(
+    refresh_code(
         """
         try:
             szse = ak.stock_info_sz_name_code(symbol="A股列表").copy()
@@ -380,7 +400,7 @@ classification_cells = [
         待核验候选池，不适合直接作为投资研究的最终行业事实。
         """
     ),
-    code(
+    refresh_code(
         """
         try:
             etf_em_raw = ak.fund_etf_spot_em().copy()
@@ -488,8 +508,12 @@ classification_cells = [
         etf_universe["classification_confidence"] = np.where(
             etf_universe["industry_initial"].eq("非行业ETF"),
             "中",
-            np.where(etf_universe["industry_initial"].eq("待核验"), "低", "高"),
+            np.where(etf_universe["industry_initial"].eq("待核验"), "低", "低"),
         )
+        for source_dates in (etf_em["data_date"], etf_ths["query_date_ths"]):
+            actual = pd.to_datetime(source_dates.astype(str), errors="coerce")
+            if not actual.empty and (actual.isna().any() or actual.dt.date.ne(target).any()):
+                raise ValueError("ETF 来源日期与刷新目标日不符")
         etf_universe["snapshot_date"] = SNAPSHOT_DATE
         etf_universe = etf_universe.sort_values(
             ["industry_initial", "market_cap_yuan"], ascending=[True, False]
@@ -528,7 +552,7 @@ classification_cells = [
         )
         """
     ),
-    code(
+    refresh_code(
         """
         manifest = {
             "schema_version": "1.0",
@@ -545,7 +569,7 @@ classification_cells = [
             },
             "market_cap": {
                 "source": "腾讯财经",
-                "method": "当前总市值×昨收/现价，回推至最后完整交易日",
+                "method": "腾讯目标交易日收盘总市值",
                 "unit": "亿元人民币",
             },
             "etf_classification": {
@@ -611,6 +635,7 @@ correlation_cells = [
     ),
     code(
         """
+        import sys
         import json
         import math
         import time
@@ -646,55 +671,28 @@ correlation_cells = [
         if LAB_DIR is None:
             raise FileNotFoundError("请从仓库根目录或 labs/02_行业走势相关性研究 运行")
 
-        DATA_DIR = LAB_DIR / "data"
+        if str(LAB_DIR) not in sys.path:
+            sys.path.insert(0, str(LAB_DIR))
+        from classification_snapshot import HISTORICAL_DATE, historical_selection
+
+        DATA_DIR = LAB_DIR / "data" / "analysis" / HISTORICAL_DATE.isoformat()
         CHART_DIR = DATA_DIR / "charts"
         CHART_DIR.mkdir(parents=True, exist_ok=True)
 
         START_DATE = pd.Timestamp("2021-01-01")
-        END_DATE = pd.Timestamp("2026-07-29")
+        END_DATE = pd.Timestamp(HISTORICAL_DATE)
         ROLLING_WINDOW = 60
         """
     ),
     code(
         """
-        classification_path = DATA_DIR / "stock_industry_classification.parquet"
-        if not classification_path.is_file():
-            raise FileNotFoundError(
-                "缺少分类快照。请先执行 1-标的行业分类.ipynb。"
-            )
-
-        stock_classification = pd.read_parquet(classification_path)
-        required_columns = {
-            "symbol", "industry_code", "industry_name", "mcap_asof_yi",
-            "quote_available", "snapshot_date",
-        }
-        missing = required_columns - set(stock_classification.columns)
-        if missing:
-            raise ValueError(f"分类快照缺少字段: {sorted(missing)}")
-
-        market_cap = (
-            stock_classification.loc[stock_classification["quote_available"]]
-            .groupby(["industry_code", "industry_name"], as_index=False)
-            .agg(
-                constituent_count=("symbol", "nunique"),
-                total_mcap_yi=("mcap_asof_yi", "sum"),
-            )
-            .sort_values("total_mcap_yi", ascending=False)
-            .reset_index(drop=True)
-        )
-        market_cap["market_cap_rank"] = np.arange(1, len(market_cap) + 1)
-        market_cap["market_cap_share"] = (
-            market_cap["total_mcap_yi"] / market_cap["total_mcap_yi"].sum()
-        )
-        top10 = market_cap.head(10).copy()
+        top10, top10_share = historical_selection(LAB_DIR)
         top10.to_csv(
             DATA_DIR / "top10_industries.csv", index=False, encoding="utf-8-sig"
         )
 
-        print("市值快照日期:", pd.to_datetime(
-            stock_classification["snapshot_date"]
-        ).max().date())
-        print("前十行业占 31 个行业总市值:", f"{top10['market_cap_share'].sum():.2%}")
+        print("市值快照日期:", HISTORICAL_DATE)
+        print("前十行业占 31 个行业总市值:", f"{top10_share:.2%}")
         display(
             top10.assign(
                 total_mcap_trillion=lambda x: x["total_mcap_yi"] / 10_000,

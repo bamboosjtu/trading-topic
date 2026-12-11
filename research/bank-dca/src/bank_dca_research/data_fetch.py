@@ -9,10 +9,13 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import pandas as pd
 import requests
 
 from .paths import DATA_DIR
+from .snapshot import load_manifest, validate_snapshot_files
 
 DATA_START = "20060101"
 REPO_START = "20160101"
@@ -98,7 +101,7 @@ def fetch_dividends(code: str) -> pd.DataFrame:
         f"vISSUE_ShareBonus/stockid/{code}.phtml"
     )
     response = request_with_retry("GET", url, timeout=20)
-    tables = pd.read_html(StringIO(response.text))
+    tables = pd.read_html(StringIO(response.text), flavor="lxml")
     source = next(
         table for table in tables
         if any("派息" in str(column) for column in table.columns)
@@ -214,6 +217,7 @@ def fetch_repo_204001() -> pd.DataFrame:
 
 def write_snapshot():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    manifest = load_manifest(DATA_DIR)
 
     stock_frames = []
     dividend_frames = []
@@ -231,34 +235,17 @@ def write_snapshot():
     dividends = pd.concat(dividend_frames, ignore_index=True)
     indices = pd.concat(index_frames, ignore_index=True)
 
-    stocks.to_csv(DATA_DIR / "stock_prices.csv", index=False, encoding="utf-8-sig")
-    dividends.to_csv(DATA_DIR / "dividends.csv", index=False, encoding="utf-8-sig")
-    indices.to_csv(DATA_DIR / "csi_indices.csv", index=False, encoding="utf-8-sig")
-    repo_frame.to_csv(DATA_DIR / "repo_204001.csv", index=False, encoding="utf-8-sig")
-
-    manifest = {
-        "data_start": DATA_START,
-        "repo_start_query": REPO_START,
-        "repo_start_actual": repo_frame["date"].min().strftime("%Y%m%d"),
-        "data_end": DATA_END,
-        "stocks": STOCKS,
-        "indices": CSI_INDICES,
-        "sources": SOURCES,
-        "row_counts": {
-            "stock_prices": len(stocks),
-            "dividends": len(dividends),
-            "csi_indices": len(indices),
-            "repo_204001": len(repo_frame),
-        },
-        "notes": [
-            "股票价格为不复权日线；分红按税前每股口径单独保存。",
-            "H00300/H00905 为中证官方全收益指数，已包含样本现金分红。",
-            "204001 为上交所一天期回购定盘利率代理，不是个体实际成交价。",
-        ],
+    frames = {
+        "stock_prices.csv": stocks, "dividends.csv": dividends,
+        "csi_indices.csv": indices, "repo_204001.csv": repo_frame,
     }
-    (DATA_DIR / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    with TemporaryDirectory(dir=DATA_DIR) as temporary:
+        stage = Path(temporary)
+        for name, frame in frames.items():
+            frame.to_csv(stage / name, index=False, encoding="utf-8-sig", lineterminator="\n")
+        validate_snapshot_files(stage, manifest)
+        for name in frames:
+            (stage / name).replace(DATA_DIR / name)
     print(f"数据快照已写入 {DATA_DIR}")
 
 

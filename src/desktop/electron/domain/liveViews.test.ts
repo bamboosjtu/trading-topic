@@ -21,7 +21,6 @@ import {
 } from "./dailyAttribution";
 import { buildIncomeCalendar } from "./incomeCalendar";
 import { queryLedgerRecords } from "./ledgerQuery";
-import { activeLedgerEntries } from "./ledgerReducer";
 import { buildPositionsOverview } from "./positionsView";
 
 const stocks: StockInfo[] = [
@@ -70,13 +69,7 @@ function dailyAttribution(
   prices: readonly StoredMarketPrice[],
   cutoff: string,
 ) {
-  return buildDailyAttribution(
-    activeLedgerEntries(entries, cutoff).effective,
-    rowsBySymbol(prices),
-    cutoff,
-    cutoff,
-    new Map(),
-  );
+  return buildDailyAttribution(entries, rowsBySymbol(prices), cutoff, cutoff, new Map());
 }
 
 describe("投资收益视图", () => {
@@ -876,6 +869,45 @@ describe("投资收益视图", () => {
     expect(
       view.days.find((day) => day.date === "2024-01-02")?.tradingCostPnl,
     ).toBe(100);
+  });
+
+  it("买入更正备注后，涨价和部分卖出的持仓与日历收益保持一致", () => {
+    const symbol = "601398";
+    const buy = entry("buy", "buy", "2024-03-04", { symbol, price: 10, quantity: 100 });
+    const corrected = [
+      buy,
+      entry("undo", "adjustment", buy.businessDate, { reversesEntryId: buy.id }),
+      { ...buy, id: "new", correctsEntryId: buy.id, note: "核对备注" },
+    ];
+    const prices = [
+      price(symbol, buy.businessDate, 10),
+      price(symbol, "2024-03-05", 11),
+      price(symbol, "2024-03-06", 12),
+    ];
+    const sale = entry("sell", "sell", "2024-03-06", { symbol, price: 12, quantity: 1 });
+    for (const cutoff of ["2024-03-05", sale.businessDate]) {
+      const boundary = { factAsOfDate: cutoff, valuationCutoff: cutoff };
+      for (const ledger of [
+        [buy, sale],
+        [...corrected, sale],
+      ]) {
+        const view = buildPositionsOverview(ledger, prices, stocks, boundary);
+        expect(view.positions[0]).toMatchObject({
+          dayPnl: 100,
+          quantity: cutoff === sale.businessDate ? 99 : 100,
+          marketValue: cutoff === sale.businessDate ? 1188 : 1100,
+        });
+        const calendar = buildIncomeCalendar(
+          ledger,
+          prices,
+          stocks,
+          { month: "2024-03", scope: "all" },
+          [],
+          boundary,
+        );
+        expect(calendar.days.find((day) => day.date === cutoff)?.totalPnl).toBe(100);
+      }
+    }
   });
 
   it("流水统计使用买入支出、卖出净收入、分红与净投入", () => {

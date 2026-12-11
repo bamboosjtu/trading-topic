@@ -1,64 +1,82 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-/**
- * 应用启动冒烟：用真实 Electron 拉起构建后的应用，从 renderer 调用
- * health / diagnostics，验证 preload 注入、IPC 与 SQLite 的完整链路。
- *
- * 需要先执行 `npm run build`（依赖 out/renderer/index.html）。
- * 只读接口，不写入业务数据；main 进程在冒烟模式下不显示窗口。
- */
 const desktopDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const rendererIndex = join(desktopDirectory, "out", "renderer", "index.html");
-if (!existsSync(rendererIndex)) {
-  console.error("未找到 out/renderer/index.html，请先执行 npm run build");
-  process.exit(1);
-}
 
-const require = createRequire(import.meta.url);
-const electronBinary = require("electron");
-if (typeof electronBinary !== "string" || !existsSync(electronBinary)) {
-  console.error("未找到 Electron 可执行文件，请先执行 npm install");
-  process.exit(1);
-}
-
-const childEnv = { ...process.env, DESKTOP_APP_SMOKE: "1" };
-// 某些自动化/IDE 环境会导出 ELECTRON_RUN_AS_NODE=1，让 Electron 以纯 Node
-// 运行（require("electron") 返回二进制路径而不是 API）。冒烟必须清除它。
-delete childEnv.ELECTRON_RUN_AS_NODE;
-
-const child = spawn(electronBinary, ["."], {
-  cwd: desktopDirectory,
-  env: childEnv,
-  stdio: ["ignore", "pipe", "pipe"],
-  windowsHide: true,
-});
-
-let output = "";
-const collect = (chunk) => {
-  output += chunk.toString();
-};
-child.stdout.on("data", collect);
-child.stderr.on("data", collect);
-
-const timeout = setTimeout(() => {
-  console.error("应用启动冒烟超时（90 秒）");
-  child.kill();
-}, 90_000);
-
-child.on("exit", (code) => {
-  clearTimeout(timeout);
-  const ok = output.split("\n").find((line) => line.includes("APP_SMOKE_OK"));
-  const failed = output.split("\n").find((line) => line.includes("APP_SMOKE_FAIL"));
-  if (code === 0 && ok) {
-    console.log(`应用启动冒烟通过：${ok.trim()}`);
-    process.exit(0);
+export function checkSmokeResult({ code, signal, timedOut, result, output }) {
+  if (!timedOut && code === 0 && result?.ok === true && typeof result.message === "string") {
+    return result.message;
   }
-  console.error("应用启动冒烟失败");
-  if (failed) console.error(failed.trim());
-  else console.error(output.trim().split("\n").slice(-20).join("\n"));
-  process.exit(1);
-});
+  const status = code === null ? `signal=${signal}` : `exit=${code} (0x${(code >>> 0).toString(16).padStart(8, "0")})`;
+  let detail = "未收到主进程的启动检查结果";
+  if (timedOut) detail = "启动超时（90 秒）";
+  else if (result && typeof result.message !== "string") detail = "主进程的启动检查结果缺少消息";
+  else if (result?.ok === false) detail = result.message;
+  else if (result?.ok === true) detail = `主进程报告检查通过，但进程退出异常：${result.message}`;
+  const lines = [`应用启动冒烟失败：${status}，${detail}`];
+  if (process.platform === "win32" && (code >>> 0) === 0x80000003 && !result) {
+    lines.push("Electron 在返回结果前触发原生断点。请核对发布目录的 Windows 完整性标签与创建窗口站的权限。");
+  }
+  if (output.trim()) lines.push(output.trim().split(/\r?\n/).slice(-20).join("\n"));
+  throw new Error(lines.join("\n"));
+}
+
+export function smokeLaunchOptions(directory, portable, environment = process.env) {
+  const env = { ...environment, DESKTOP_APP_SMOKE: "1", DESKTOP_APP_SMOKE_DIR: directory };
+  for (const name of Object.keys(env)) {
+    if (["ELECTRON_RUN_AS_NODE", "ELECTRON_RENDERER_URL"].includes(name.toUpperCase())) delete env[name];
+  }
+  return { env, args: portable ? [] : [`--user-data-dir=${join(directory, "profile")}`, "."] };
+}
+
+export async function runElectronSmoke(executable, cwd, portable = false) {
+  const directory = mkdtempSync(join(portable ? cwd : tmpdir(), "dividend-desk-smoke-"));
+  try {
+    const { env, args } = smokeLaunchOptions(directory, portable);
+    const child = spawn(executable, args, {
+      cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding("utf8").on("data", chunk => { output = (output + chunk).slice(-16384); });
+    }
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, 90_000);
+    let exit;
+    try {
+      exit = await new Promise((done, reject) => {
+        child.once("error", reject);
+        child.once("close", (code, signal) => done({ code, signal }));
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    const path = join(directory, "result.json");
+    const result = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+    const message = checkSmokeResult({ ...exit, timedOut, result, output });
+    if (portable) {
+      const db = statSync(join(dirname(executable), "data", "stock-income.sqlite"), { throwIfNoEntry: false });
+      if (!db?.isFile() || db.size === 0) throw new Error("便携包启动后，EXE 同级的 data/ 中没有 SQLite 账本");
+    }
+    console.log(`应用启动冒烟通过：${message}`);
+  } finally {
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+  }
+}
+
+async function main() {
+  if (!existsSync(join(desktopDirectory, "out", "renderer", "index.html"))) {
+    throw new Error("未找到 out/renderer/index.html，请先执行 npm run build");
+  }
+  const binary = createRequire(import.meta.url)("electron");
+  if (typeof binary !== "string" || !existsSync(binary)) throw new Error("未找到 Electron 可执行文件");
+  await runElectronSmoke(binary, desktopDirectory);
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
