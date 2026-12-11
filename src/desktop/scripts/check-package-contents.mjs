@@ -56,7 +56,7 @@ function requireFile(relativePath, minBytes) {
   }
 }
 
-requireFile("dividend-desk.exe", 1_000_000);
+requireFile("investment_research.exe", 1_000_000);
 requireFile("LICENSE.electron.txt", 1_000);
 requireFile("LICENSES.chromium.html", 10_000);
 requireFile("resources/app.asar", 100_000);

@@ -7,14 +7,14 @@ describe("桌面数据目录", () => {
   const portableDirectory = join(cwd, "任意可写目录");
   it("便携包随 EXE 保存数据，移动后继续使用同级 data", () => {
     for (const folder of [portableDirectory, join(cwd, "另一个目录")]) {
-      const executable = join(folder, "dividend-desk.exe");
+      const executable = join(folder, "investment_research.exe");
       expect(profileDirectory({ packaged: true, executable, cwd }))
         .toBe(join(folder, "data"));
     }
   });
   it("解压后的冒烟和双击使用同一个账本路径，独立于结果目录和当前工作目录", () => {
     const smokeDirectory = join(portableDirectory, "smoke");
-    const executable = join(portableDirectory, "dividend-desk.exe");
+    const executable = join(portableDirectory, "investment_research.exe");
     expect(profileDirectory({ packaged: true, executable, smokeDirectory, cwd }))
       .toBe(join(portableDirectory, "data"));
   });

@@ -79,7 +79,7 @@ npm run pack:portable
 npm run release
 ```
 
-两个命令都在项目内生成一个 ZIP。在资源管理器中右键 ZIP，选择“全部解压”，目标选一个可写文件夹。打开解压后的文件夹，双击 `dividend-desk.exe`。应用直接从这里运行，账本和会话数据保存在同级 `data/`。搬迁时复制整个文件夹。升级时先退出应用，保留原有 `data/`；使用更早版本的用户也可通过设置页导出、恢复 JSON 备份。
+两个命令都在项目内生成一个 ZIP。在资源管理器中右键 ZIP，选择“全部解压”，目标选一个可写文件夹。打开解压后的文件夹，双击 `investment_research.exe`。应用直接从这里运行，账本和会话数据保存在同级 `data/`。搬迁时复制整个文件夹。升级时先退出应用，保留原有 `data/`；使用更早版本的用户也可通过设置页导出、恢复 JSON 备份。
 
 `npm run smoke:app` 使用项目里的 Electron 检查已有的 `out/`。`npm run release` 将成品 ZIP 解压到新建的测试目录，在原有的 `TEMP`、`TMP` 环境中直接启动 EXE，检查渲染器沙箱、IPC 和同级 SQLite 账本。失败时终端显示退出码，并保留 ZIP。[发布手册](../../docs/product/RUNBOOK.md)
 

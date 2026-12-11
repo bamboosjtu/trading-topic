@@ -4,8 +4,18 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import extractZip from "extract-zip";
 
 const desktopDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+export async function extractPortableZip(archive, directory) {
+  await extractZip(archive, { dir: resolve(directory) });
+  const executable = join(directory, "investment_research.exe");
+  if (!statSync(executable, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error("便携 ZIP 根目录缺少 investment_research.exe");
+  }
+  return executable;
+}
 
 export function checkSmokeResult({ code, signal, timedOut, result, output }) {
   if (!timedOut && code === 0 && result?.ok === true && typeof result.message === "string") {

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runElectronSmoke } from "./run-app-smoke.mjs";
+import { extractPortableZip, runElectronSmoke } from "./run-app-smoke.mjs";
 
 const desktopDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const timestamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
@@ -46,15 +46,13 @@ if (archives.length !== 1) throw new Error(`未找到唯一的 x64 便携 ZIP：
 const archive = join(outputDirectory, archives[0].name);
 renameSync(join(buildDirectory, archives[0].name), archive);
 rmSync(buildDirectory, { recursive: true, maxRetries: 5, retryDelay: 200 });
-console.log(`已生成便携 ZIP：${archive}\n请全部解压到可写目录，双击其中的 dividend-desk.exe。`);
+console.log(`已生成便携 ZIP：${archive}\n请全部解压到可写目录，双击其中的 investment_research.exe。`);
 
 if (process.argv.includes("--smoke")) {
   const extracted = mkdtempSync(join(outputDirectory, "解压验证 "));
   try {
-    const unpack = spawnSync("tar.exe", ["-xf", archive, "-C", extracted], { stdio: "inherit", windowsHide: true });
-    if (unpack.error) throw unpack.error;
-    if (unpack.status !== 0) throw new Error(`便携 ZIP 解压失败，退出码 ${unpack.status}`);
-    await runElectronSmoke(join(extracted, "dividend-desk.exe"), extracted, true);
+    const executable = await extractPortableZip(archive, extracted);
+    await runElectronSmoke(executable, extracted, true);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -42,7 +42,7 @@ npm run pack:portable
 ```
 
 - `npm run pack:portable` 在项目 `release/portable-build-<批次>/` 生成 `攒股收息-<版本>-portable-x64.zip`。`npm run release` 还会解压这个 ZIP 并启动其中的 EXE。联网结果写入项目的 `artifacts/market-data-smoke.json`。
-- 在资源管理器对 ZIP 选择“全部解压”，在解压后的可写文件夹双击 `dividend-desk.exe`。保留同目录的 DLL、`resources/` 和 `locales/`。第一次运行会创建 `data/`，存放 SQLite 和会话文件。迁移时复制整个文件夹。升级前先退出应用，保留原有 `data/` 或用旧版设置页导出 JSON 备份。
+- 在资源管理器对 ZIP 选择“全部解压”，在解压后的可写文件夹双击 `investment_research.exe`。保留同目录的 DLL、`resources/` 和 `locales/`。第一次运行会创建 `data/`，存放 SQLite 和会话文件。迁移时复制整个文件夹。升级前先退出应用，保留原有 `data/` 或用旧版设置页导出 JSON 备份。
 - `check:package` 会校验：可执行文件、`LICENSE.electron.txt`、
   `LICENSES.chromium.html`、`app.asar` 内的 main/preload/renderer 入口与
   `THIRD_PARTY_NOTICES.md`、`better-sqlite3` 原生模块已解包；
@@ -113,7 +113,7 @@ npm run pack:portable
 
 若构建已输出 `built`，随后 `smoke:app` 失败，先查看冒烟退出码及主进程结果。已复现的一种 Windows 原因是工作区继承 Low 强制完整性标签，使 Electron 创建 Chromium 沙箱窗口站时收到 Win32 错误 5，进程以 `0x80000003` 退出。可用 `icacls node_modules\electron\dist\electron.exe` 检查标签，并结合崩溃栈确认具体原因。[Windows 完整性级别与进程创建](https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control#process-creation) · [Chromium 134 窗口站初始化](https://github.com/chromium/chromium/blob/134.0.6998.205/sandbox/policy/sandbox.cc#L54-L66)
 
-旧版自解压 EXE 提示 “NSIS Error / Error writing temporary file” 时，启动器正在尝试写临时文件，应用还没有启动。使用本版 ZIP，在可写目录“全部解压”后打开 `dividend-desk.exe`，即可省去每次启动时的自解压步骤。
+旧版自解压 EXE 提示 “NSIS Error / Error writing temporary file” 时，启动器正在尝试写临时文件，应用还没有启动。使用本版 ZIP，在可写目录“全部解压”后打开 `investment_research.exe`，即可省去每次启动时的自解压步骤。
 
 发布冒烟沿用 Windows 原有的临时目录环境，在全新解压目录中启动应用，并核验沙箱内的渲染器经 preload 和 IPC 取到的健康状态、SQLite schema 版本及同级账本文件。解压后的进程仍受所在目录的完整性级别约束。Vite 的 500 kB 分块提示属于构建警告。
 
