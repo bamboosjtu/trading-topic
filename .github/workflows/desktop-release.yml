@@ -1,0 +1,29 @@
+name: desktop-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src/desktop
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/desktop/package-lock.json
+      - name: Verify source, market data and portable ZIP
+        run: npm run release
+      - name: Upload verified Windows x64 ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: src/desktop/release/portable-build-*/*-portable-x64.zip
+          archive: false
+          if-no-files-found: error

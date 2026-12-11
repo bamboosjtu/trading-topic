@@ -44,6 +44,7 @@ npm run typecheck      # tsc --noEmit
 npm run lint           # ESLint（禁用 any / 未使用变量 / 产品代码 console）
 npm test               # unit + contract + integration
 npm run test:coverage  # 同上并输出覆盖率；逻辑层阈值 lines/statements 78%、functions 80%、branches 74%
+npm run ci             # 与 push/PR 一致：类型检查、lint、带覆盖率的测试及生产构建
 npm run build          # prebuild 校验日历、域隔离与颜色漂移后构建
 npm run check:css-colors   # CSS 颜色漂移守卫（新增硬编码颜色会失败）
 npm run format:check   # Prettier 检查（不阻断提交，可按需执行）
@@ -65,7 +66,7 @@ npm run format:check   # Prettier 检查（不阻断提交，可按需执行）
 npm run check:package
 
 # 应用启动冒烟：真实 Electron 拉起构建产物，从 renderer 调用 health/diagnostics，
-# 验证 preload → IPC → SQLite 全链路；需要图形会话，CI 中单独 job 运行
+# 验证 preload → IPC → SQLite 全链路；需要图形会话
 npm run smoke:app
 
 # 发布前受控联网验证目录、行情、公司行动、停复牌主备源与来源落库；
@@ -86,9 +87,11 @@ npm run release
 构建门禁（`prebuild` / `pretest`）会检查：当前年度交易日历为 official、最大 15 年
 区间年度齐全、产品代码没有跨域引用、CSS 没有新增未登记颜色。
 
-CI（`.github/workflows/desktop-ci.yml`）在 Windows runner 上依次执行：日历/域隔离/
-颜色三道门禁、typecheck、lint、带覆盖率的测试、构建、打包内容检查；应用启动冒烟
-单独成 job。`.github/workflows/desktop-calendar-watch.yml` 每月检查年度日历，在北京时间 12 月额外检查次年是否已录入官方安排，
+桌面源码或工作流变更时，push 和 PR 会在 Windows 上运行 `desktop-ci`。本地使用 `npm ci` 后执行 `npm run ci` 可复验同一套检查。
+
+需要分发 ZIP 时，在 GitHub **Actions → desktop-release → Run workflow** 选择分支并运行。工作流执行 `npm run release`，重新验证所选提交的源码、包内容、真实行情和成品 ZIP 启动。全部通过后，可从该次运行页面的 **Artifacts** 下载便携 ZIP。
+
+`.github/workflows/desktop-calendar-watch.yml` 每月检查年度日历，在北京时间 12 月额外检查次年是否已录入官方安排，
 在跨年前暴露 2027 安排缺失。
 
 ## 能力摘要

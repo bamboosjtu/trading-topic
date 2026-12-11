@@ -37,7 +37,7 @@ npm run smoke:market-data   # 真实联网；失败也写 artifacts
 ## 2. 打包与产物
 
 ```powershell
-npm run check:package   # --dir 打包并检查内容/许可，不生成 EXE
+npm run check:package   # --dir 打包并检查内容/许可
 npm run pack:portable
 ```
 
@@ -58,18 +58,13 @@ npm run pack:portable
 
 ## 3. CI 门禁
 
-`.github/workflows/desktop-ci.yml`（Windows runner）：
-
-| 步骤 | 说明 |
+| 工作流 | 触发和验收 |
 | --- | --- |
-| 日历 / 域隔离 / 颜色 | 三道脚本门禁，任一失败即阻断 |
-| typecheck / lint | `tsc --noEmit` 与 ESLint |
-| test:coverage | unit + contract + integration；逻辑层覆盖率阈值 lines 78% / functions 80% / branches 74% |
-| build | renderer 使用 esnext + terser，跳过易失败的 esbuild 后处理 |
-| check:package | `--dir` 打包并校许可证、asar 入口与原生模块解包 |
-| app-smoke（独立 job） | Windows runner 解压实际交付的 ZIP，在默认临时目录环境中启动 EXE，验证渲染器沙箱、IPC 和同级 SQLite 账本 |
+| `desktop-ci` | 桌面源码或对应工作流变更时由 push / PR 触发。在 Windows 上执行 `npm ci`、`npm run ci`，覆盖类型检查、lint、unit / contract / integration、覆盖率，以及带日历、域隔离和颜色检查的生产构建。 |
+| `desktop-release` | 在 Actions 页面选择 **desktop-release → Run workflow** 和待发布分支。工作流从干净检出执行 `npm run release`，通过源码验证、包内容检查、真实行情检查及 ZIP 启动冒烟后，将经过验证的单个 ZIP 上传到本次运行的 **Artifacts**。 |
 
-联网 smoke 不进入每次 CI：外部接口受风控影响，失败噪声大；发布前人工执行并提交证据。
+便携包冒烟通过 Node.js 直接读取含中文的 ZIP 路径，解压到含中文和空格的目录，启动 `investment_research.exe` 并检查沙箱、IPC 和同级账本。若外部数据源超时，可在恢复后重新运行手动发布。下载的 ZIP 只需“全部解压”一次。
+
 `.github/workflows/desktop-calendar-watch.yml` 每月 1 日运行日历检查。北京时间 12 月启用 `--watch-next-year` 的监控会在次年文件缺失或仍为 pending 时返回失败。普通构建继续核验当前年度及历史覆盖。维护者应在交易所公布安排后录入并重跑监控。
 
 ## 4. 回滚

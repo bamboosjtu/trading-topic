@@ -5,66 +5,30 @@ on:
     paths:
       - "src/desktop/**"
       - ".github/workflows/desktop-ci.yml"
+      - ".github/workflows/desktop-release.yml"
   pull_request:
     paths:
       - "src/desktop/**"
       - ".github/workflows/desktop-ci.yml"
+      - ".github/workflows/desktop-release.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
-    # 产品的发布目标是 Windows x64；域隔离与日历门禁都曾因平台路径差异失效，
-    # 因此在 Windows runner 上跑，而不是 Ubuntu。
     runs-on: windows-latest
     defaults:
       run:
         working-directory: src/desktop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: src/desktop/package-lock.json
-      - name: Install
-        run: npm ci
-      - name: Market calendar gate
-        run: npm run check:market-calendar
-      - name: Domain boundary gate
-        run: npm run check:domain-boundaries
-      - name: CSS color drift gate
-        run: npm run check:css-colors
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Lint
-        run: npm run lint
-      - name: Test with coverage
-        run: npm run test:coverage
-      - name: Build
-        run: npm run build
-      # 只做 --dir 打包并检查许可文件与 asar 内容，避免 CI 依赖 NSIS 下载。
-      - name: Package contents gate
-        run: npm run check:package
-      # 联网 smoke 依赖外部网页后端，容易受供应商风控影响，不放进每次 CI；
-      # 发布前由维护者执行 npm run smoke:market-data 并提交证据。
-
-  app-smoke:
-    # 解压实际交付的 ZIP，直接启动应用并检查沙箱、IPC 和 EXE 同级的账本。
-    runs-on: windows-latest
-    needs: verify
-    defaults:
-      run:
-        working-directory: src/desktop
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: src/desktop/package-lock.json
-      - name: Install
-        run: npm ci
-      - name: Build
-        run: npm run build
-      - name: Extract and launch portable ZIP
-        run: node scripts/pack-portable.mjs --smoke
+      - run: npm ci
+      - name: Verify desktop source
+        run: npm run ci
