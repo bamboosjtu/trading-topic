@@ -54,16 +54,18 @@ npm run pack:portable
   因文件占用导致整次构建失败；
 - 发布记录保留：版本号、提交号、smoke 证据时间、产物目录与文件大小。
 
-完整链路：`npm run release`。
+本地完整发布使用 `npm run release`，其中包含真实行情联网检查。
 
 ## 3. CI 门禁
 
 | 工作流 | 触发和验收 |
 | --- | --- |
 | `desktop-ci` | 桌面源码或对应工作流变更时由 push / PR 触发。在 Windows 上执行 `npm ci`、`npm run ci`，覆盖类型检查、lint、unit / contract / integration、覆盖率，以及带日历、域隔离和颜色检查的生产构建。 |
-| `desktop-release` | 在 Actions 页面选择 **desktop-release → Run workflow** 和待发布分支。工作流从干净检出执行 `npm run release`，通过源码验证、包内容检查、真实行情检查及 ZIP 启动冒烟后，将经过验证的单个 ZIP 上传到本次运行的 **Artifacts**。 |
+| `desktop-release` | 在 Actions 页面选择 **desktop-release → Run workflow** 和待发布分支。工作流依次安装锁定依赖、运行 `npm run ci`、检查包内容、制作并启动成品 ZIP。全部通过后，验证过的 ZIP 会出现在本次运行的 **Artifacts**。 |
 
-便携包冒烟通过 Node.js 直接读取含中文的 ZIP 路径，解压到含中文和空格的目录，启动 `investment_research.exe` 并检查沙箱、IPC 和同级账本。若外部数据源超时，可在恢复后重新运行手动发布。下载的 ZIP 只需“全部解压”一次。
+便携包冒烟通过 Node.js 直接读取含中文的 ZIP 路径，解压到含中文和空格的目录，启动 `investment_research.exe` 并检查沙箱、IPC 和同级账本。下载的 ZIP 只需“全部解压”一次。
+
+交易所可能拒绝 GitHub 托管 runner 的请求。真实行情验收在可访问数据源的本地网络执行 `npm run smoke:market-data`，结果写入 `artifacts/market-data-smoke.json`。GitHub 发布仍运行模拟数据源响应的契约测试。
 
 `.github/workflows/desktop-calendar-watch.yml` 每月 1 日运行日历检查。北京时间 12 月启用 `--watch-next-year` 的监控会在次年文件缺失或仍为 pending 时返回失败。普通构建继续核验当前年度及历史覆盖。维护者应在交易所公布安排后录入并重跑监控。
 

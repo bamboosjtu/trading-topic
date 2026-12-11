@@ -89,7 +89,7 @@ npm run release
 
 桌面源码或工作流变更时，push 和 PR 会在 Windows 上运行 `desktop-ci`。本地使用 `npm ci` 后执行 `npm run ci` 可复验同一套检查。
 
-需要分发 ZIP 时，在 GitHub **Actions → desktop-release → Run workflow** 选择分支并运行。工作流执行 `npm run release`，重新验证所选提交的源码、包内容、真实行情和成品 ZIP 启动。全部通过后，可从该次运行页面的 **Artifacts** 下载便携 ZIP。
+需要分发 ZIP 时，在 GitHub **Actions → desktop-release → Run workflow** 选择分支并运行。工作流验证源码、构建、包内容及成品 ZIP 的实际启动，全部通过后可从本次运行的 **Artifacts** 下载 ZIP。真实行情验收在能访问交易所的本地环境运行 `npm run smoke:market-data`，本地 `npm run release` 也包含这项检查。
 
 `.github/workflows/desktop-calendar-watch.yml` 每月检查年度日历，在北京时间 12 月额外检查次年是否已录入官方安排，
 在跨年前暴露 2027 安排缺失。

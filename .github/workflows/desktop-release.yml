@@ -19,8 +19,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: src/desktop/package-lock.json
-      - name: Verify source, market data and portable ZIP
-        run: npm run release
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Verify source and build
+        run: npm run ci
+      - name: Check package contents
+        run: npm run check:package
+      - name: Build and launch portable ZIP
+        run: node scripts/pack-portable.mjs --smoke
       - name: Upload verified Windows x64 ZIP
         uses: actions/upload-artifact@v7
         with:
