@@ -15,4 +15,6 @@
 
 - [`bank-dca/`](bank-dca/)：银行股定投与基准比较。
 
+[银行股研究 CI](../.github/workflows/bank-dca-ci.yml) 仅使用本研究包的锁文件与测试样本。发布前另按研究说明复核完整快照并重建报告。
+
 新主题使用简短、稳定的英文目录名，例如 `bank-dca/`、`ai-infrastructure/`。最终面向读者的独立成稿可另存至根目录 `reports/`。

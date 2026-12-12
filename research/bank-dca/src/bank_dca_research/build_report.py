@@ -13,6 +13,7 @@ from .analysis import (
     build_index_level,
     build_repo_level,
     build_stock_level,
+    reconcile_stock_events,
     rolling_backtest,
     simulate_fixed_sample,
 )
@@ -66,12 +67,14 @@ def build_levels(stocks, dividends, indices, repo):
     for code, name in STOCKS.items():
         price_rows = stocks[stocks["code"].astype(str).str.zfill(6) == code]
         dividend_rows = dividends[dividends["code"].astype(str).str.zfill(6) == code]
+        price_rows, dividend_rows, event_audit = reconcile_stock_events(code, price_rows, dividend_rows)
         levels[code] = build_stock_level(price_rows, dividend_rows, True)
         price_only_levels[code] = build_stock_level(price_rows, dividend_rows, False)
         meta[code] = {
             "name": name,
             "category": "四大行" if code in big_four else "股份行",
             "color": bank_colors[code],
+            "event_audit": event_audit,
         }
 
     for code in ["H00300", "H00905", "000300", "000905"]:
@@ -370,7 +373,7 @@ def format_rate(value):
     return "N/A" if pd.isna(value) else f"{value:.0f}%"
 
 
-def build_markdown(fixed, audit, rolling_summary, manifest):
+def build_markdown(fixed, audit, rolling_summary, manifest, meta):
     fixed_lookup = fixed.set_index("code")
     bank_fixed = fixed[fixed["code"].isin(STOCKS)].copy()
     repo_xirr = fixed_lookup.loc["REPO", "xirr_pct"]
@@ -397,6 +400,19 @@ def build_markdown(fixed, audit, rolling_summary, manifest):
             f"| {row.name} | {format_pct(row.price_only_xirr_pct)} | "
             f"{format_pct(row.total_return_xirr_pct)} | "
             f"{row.dividend_uplift_pct_points:+.1f} 个百分点 |"
+        )
+
+    event_audits = [meta[code]["event_audit"] for code in STOCKS]
+    audit_counts = {key: sum(len(row[key]) for row in event_audits)
+                    for key in ("matched", "outside", "unpriced")}
+    exclusion = ""
+    if meta["600036"]["event_audit"].get("investable_from"):
+        exclusion = (
+            "招商银行 2006-02-24 股改期间没有当日报价。"
+            "[实施公告](https://vip.stock.finance.sina.com.cn/corp/view/vCB_AllBulletinDetail.php?id=129398)"
+            "列明流通股对价与认沽权证，快照只有转增比例，无法完整计价。"
+            "因此该股从 2006-02-27 复牌日开始建样，排除 2006 年 1 月起投的 3、5、10 年窗口各一个。"
+            "2020 年开始的固定样本不受这次排除影响。"
         )
 
     rolling_rows = []
@@ -480,6 +496,8 @@ def build_markdown(fixed, audit, rolling_summary, manifest):
 
 每个窗口连续投入 `期限 × 12` 期，并在自己的结束月估值。逆回购官方接口当前实际返回的数据始于 {manifest.get('repo_start_actual', '20160726')[:4]}-{manifest.get('repo_start_actual', '20160726')[4:6]}-{manifest.get('repo_start_actual', '20160726')[6:]}，因此较早银行窗口没有逆回购可比值；括号内为真正参与比较的窗口数。少于 12 个可比起点时胜率显示为 `N/A`。沪深300和中证500比较也只使用两边起止月份完全一致的窗口。
 
+按标的核对公司行动后，有 {audit_counts['matched']} 条与报价日匹配，{audit_counts['outside']} 条在行情区间外，{audit_counts['unpriced']} 条在区间内缺少当日报价。{exclusion}逐项日期见 [校验记录](../data/verification.json)。
+
 相邻滚动窗口高度重叠，胜率不能当作独立重复试验的概率。它更适合回答“结论对起点是否敏感”，不适合直接预测下一窗口胜率。
 
 ---
@@ -531,7 +549,7 @@ def main():
     chart_risk(fixed, meta)
     chart_dividend_audit(audit)
     chart_rolling_success(rolling_summary)
-    build_markdown(fixed, audit, rolling_summary, manifest)
+    build_markdown(fixed, audit, rolling_summary, manifest, meta)
     print("报告、图表和结果表已生成。")
 
 

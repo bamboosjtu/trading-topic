@@ -13,6 +13,7 @@ from .analysis import (
     build_index_level,
     build_repo_level,
     build_stock_level,
+    reconcile_stock_events,
     simulate_fixed_sample,
 )
 from .data_fetch import STOCKS
@@ -35,8 +36,9 @@ def verify_snapshot():
         if stock_dividends.empty or not (stock_dividends["cash_dividend_per_share"] > 0).any():
             raise AssertionError(f"{name} 没有有效现金分红事件")
 
-        total_level = build_stock_level(stock_prices, stock_dividends, True)
-        price_level = build_stock_level(stock_prices, stock_dividends, False)
+        sample_prices, sample_actions, audit = reconcile_stock_events(code, stock_prices, stock_dividends)
+        total_level = build_stock_level(sample_prices, sample_actions, True)
+        price_level = build_stock_level(sample_prices, sample_actions, False)
         total_daily, total_summary = simulate_fixed_sample(total_level, f"{name} {code} 总回报")
         _, price_summary = simulate_fixed_sample(price_level, f"{name} {code} 价格")
         nav_error = float(
@@ -52,6 +54,7 @@ def verify_snapshot():
             "periods": total_summary["periods"],
             "price_rows": len(stock_prices),
             "dividend_events": len(stock_dividends),
+            "event_audit": audit,
             "price_only_xirr_pct": price_summary["xirr_pct"],
             "total_return_xirr_pct": total_summary["xirr_pct"],
             "nav_identity_max_error": nav_error,

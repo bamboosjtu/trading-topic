@@ -53,6 +53,15 @@ class FixedSampleVerificationTests(unittest.TestCase):
             verify.main()
         self.assertEqual(self.result()["status"], "failed")
 
+    def test_unpriced_internal_event_blocks_verification(self):
+        path = self.data / "dividends.csv"
+        rows = pd.read_csv(path)
+        rows.loc[0, "date"] = "2021-03-02"
+        rows.to_csv(path, index=False)
+        with self.assertRaisesRegex(ValueError, "601398.*2021-03-02"):
+            verify.main()
+        self.assertEqual(self.result()["status"], "failed")
+
     def result(self):
         return json.loads((self.data / "verification.json").read_text(encoding="utf-8"))
 

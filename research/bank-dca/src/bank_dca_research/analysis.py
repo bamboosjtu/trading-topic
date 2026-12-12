@@ -10,29 +10,82 @@ MONTHLY_AMOUNT = 3000.0
 
 
 def calc_xirr(cashflows, dates):
-    """计算仅含持续投入和期末赎回场景的年化内部收益率。"""
-    if len(cashflows) < 2:
+    """持续投入、期末赎回。只在现金流有唯一根且回代通过时返回年化值。"""
+    if len(cashflows) != len(dates):
         return np.nan
-    dates = [pd.Timestamp(date) for date in dates]
-    years = np.array(
-        [(date - dates[0]).total_seconds() / (365.25 * 86400) for date in dates]
-    )
-    values = np.asarray(cashflows, dtype=float)
-    if np.all(values >= 0) or np.all(values <= 0):
+    by_date = {}
+    for date, amount in zip(dates, cashflows):
+        day = pd.Timestamp(date).normalize()
+        if pd.isna(day) or not np.isfinite(amount):
+            return np.nan
+        by_date[day] = by_date.get(day, 0.0) + float(amount)
+    flows = sorted((day, value) for day, value in by_date.items() if value)
+    if len(flows) < 2 or flows[-1][1] <= 0 or any(v >= 0 for _, v in flows[:-1]):
         return np.nan
 
-    guess = 0.05
-    for _ in range(200):
-        npv = np.sum(values / (1.0 + guess) ** years)
-        derivative = np.sum(-years * values / (1.0 + guess) ** (years + 1))
-        if abs(derivative) < 1e-12:
+    end, proceeds = flows[-1]
+    principal = np.array([-v for _, v in flows[:-1]])
+    years = np.array([(end - day).days / 365.25 for day, _ in flows[:-1]])
+    if not np.isfinite(principal).all() or not np.isfinite(proceeds):
+        return np.nan
+
+    # 将投入折算到期末后，残差随 log(1+r) 严格递增。对数域避免极端收益溢出。
+    log_principal = np.log(principal)
+    log_proceeds = np.log(proceeds)
+
+    def residual(log_growth):
+        return np.logaddexp.reduce(log_principal + years * log_growth) - log_proceeds
+
+    if principal.sum() == proceeds:
+        return 0.0
+    low, high = np.log1p(np.nextafter(-1.0, 0.0)), np.log(np.finfo(float).max)
+    if residual(low) > 0 or residual(high) < 0:
+        return np.nan
+    for _ in range(80):
+        middle = (low + high) / 2
+        error = residual(middle)
+        if abs(error) < 1e-13:
             break
-        new_guess = max(guess - npv / derivative, -0.99)
-        if abs(new_guess - guess) < 1e-10:
-            return float(new_guess)
-        guess = new_guess
-    residual = abs(np.sum(values / (1.0 + guess) ** years))
-    return float(guess) if residual < 1e-6 else np.nan
+        if error > 0:
+            high = middle
+        else:
+            low = middle
+    rate = np.expm1(middle)
+    # 接近 -100% 时，转回浮点利率本身可能丢精度。
+    if not np.isfinite(rate) or rate <= -1 or abs(residual(np.log1p(rate))) > 1e-10:
+        return np.nan
+    return float(rate)
+
+
+def reconcile_stock_events(code, prices, dividends):
+    """按证券和日期核对事件。只允许已评审的停牌股改从复牌日重新建样。"""
+    dates = pd.DatetimeIndex(prices["date"]).sort_values()
+    events = pd.to_datetime(dividends["date"])
+    if dates.empty or events.isna().any():
+        raise ValueError(f"{code} 行情或公司行动日期无效")
+    outside = ~events.between(dates[0], dates[-1])
+    matched = events.isin(dates)
+    missing = ~(matched | outside)
+    audit = {
+        "matched": events[matched].dt.strftime("%Y-%m-%d").tolist(),
+        "outside": events[outside].dt.strftime("%Y-%m-%d").tolist(),
+        "unpriced": events[missing].dt.strftime("%Y-%m-%d").tolist(),
+    }
+    if missing.any():
+        # 招商银行股改还包含流通股对价、认沽权证。详见报告所引实施公告。
+        # 仅固定快照的首月受影响，丢弃该月，禁止把比例平移到下一报价日。
+        gap = dividends.loc[missing].iloc[0]
+        if not (
+            code == "600036" and audit["unpriced"] == ["2006-02-24"]
+            and gap["cash_dividend_per_share"] == 0 and gap["bonus_share_ratio"] == 0.08589
+            and dates[0] == pd.Timestamp("2006-01-04")
+            and dates[dates < "2006-02-24"].max() == pd.Timestamp("2006-01-11")
+            and dates[dates > "2006-02-24"].min() == pd.Timestamp("2006-02-27")
+        ):
+            raise ValueError(f"{code} 样本内公司行动缺少报价，需核实 {audit['unpriced']}")
+        prices = prices.loc[pd.to_datetime(prices["date"]) >= "2006-02-27"]
+        audit["investable_from"] = "2006-02-27"
+    return prices, dividends.loc[matched], audit
 
 
 def build_stock_level(prices, dividends, reinvest_dividends=True):
@@ -43,6 +96,9 @@ def build_stock_level(prices, dividends, reinvest_dividends=True):
 
     events = dividends[["date", "cash_dividend_per_share", "bonus_share_ratio"]].copy()
     events["date"] = pd.to_datetime(events["date"])
+    internal = events["date"].between(frame["date"].min(), frame["date"].max())
+    if events["date"].isna().any() or (internal & ~events["date"].isin(frame["date"])).any():
+        raise ValueError("样本内公司行动缺少报价，不能忽略或自动平移")
     events = events.groupby("date", as_index=False).sum(numeric_only=True)
     frame = frame.merge(events, on="date", how="left")
     frame[["cash_dividend_per_share", "bonus_share_ratio"]] = frame[
@@ -215,7 +271,8 @@ def rolling_backtest(level, holding_years):
             end_ym,
             valuation_end_ym=end_ym,
         )
-        if summary is None or summary["periods"] != required_periods:
+        if (summary is None or summary["periods"] != required_periods
+                or not np.isfinite(summary["xirr_pct"])):
             continue
         rows.append({
             "start_ym": str(start_ym),
