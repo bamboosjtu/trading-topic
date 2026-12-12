@@ -26,6 +26,7 @@ class StandardTableTests(unittest.TestCase):
         lab.mkdir(parents=True)
         (lab.parent / "pyproject.toml").touch()
         shutil.copy(LAB / "standard_tables.py", lab)
+        shutil.copy(LAB / "bank_backtest.py", lab)
         self.enterContext(patch.object(sys, "path", sys.path.copy()))
         with chdir(lab):
             exec(code_cell(DATASET, "WORKING_DIR = "), self.ns)
@@ -81,7 +82,7 @@ class StandardTableTests(unittest.TestCase):
             self.assertEqual(self.ns["symbol_info"]["symbol"], symbol)
             self.assertEqual(set(self.ns["prices"]["symbol"]), {symbol})
 
-        exec(code_cell(SINGLE, "def simulate_bank_dca"), self.ns)
+        exec(code_cell(SINGLE, "from bank_backtest import simulate_bank_dca"), self.ns)
         result = self.ns["simulate_bank_dca"](
             symbol="000001", name="平安银行", prices=self.ns["prices"], dividends=self.ns["dividends"],
             listing_date="2005-01-01", as_of_date="2026-07-24", horizon_years=10,
@@ -147,7 +148,7 @@ class StandardTableTests(unittest.TestCase):
         cutoff, calendar = snapshot_dates(self.root)
         self.assertEqual(cutoff, "2026-07-24")
         for notebook in [SINGLE, COMPARE, ROLLING]:
-            exec(code_cell(notebook, "def simulate_bank_dca"), self.ns)
+            exec(code_cell(notebook, "from bank_backtest import simulate_bank_dca"), self.ns)
             for requested, last_price, complete in [
                 (cutoff, cutoff, True), ("2026-07-31", cutoff, False),
                 ("2026-08-02", "2026-07-31", True),

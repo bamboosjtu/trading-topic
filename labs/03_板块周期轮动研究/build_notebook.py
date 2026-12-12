@@ -220,17 +220,12 @@ cells = [
             return pd.concat(frames, ignore_index=True)
 
 
-        if REFRESH_DATA or not PRIMARY_PATH.is_file():
-            primary_daily = fetch_tencent()
-            primary_daily.to_parquet(PRIMARY_PATH, index=False)
-        else:
-            primary_daily = pd.read_parquet(PRIMARY_PATH)
-
-        if REFRESH_DATA or not BACKUP_PATH.is_file():
-            backup_daily = fetch_sina()
-            backup_daily.to_parquet(BACKUP_PATH, index=False)
-        else:
-            backup_daily = pd.read_parquet(BACKUP_PATH)
+        update_primary = REFRESH_DATA or not PRIMARY_PATH.is_file()
+        update_backup = REFRESH_DATA or not BACKUP_PATH.is_file()
+        primary_raw = fetch_tencent() if update_primary else pd.read_parquet(PRIMARY_PATH)
+        backup_raw = fetch_sina() if update_backup else pd.read_parquet(BACKUP_PATH)
+        primary_daily = primary_raw.copy()
+        backup_daily = backup_raw.copy()
 
         primary_daily["date"] = pd.to_datetime(primary_daily["date"])
         backup_daily["date"] = pd.to_datetime(backup_daily["date"])
@@ -255,6 +250,18 @@ cells = [
     ),
     code(
         """
+        for provider, rows in [("腾讯", primary_daily), ("新浪", backup_daily)]:
+            missing = set(SERIES_SPECS) - set(rows["series_code"])
+            extra = set(rows["series_code"]) - set(SERIES_SPECS)
+            if missing or extra:
+                raise ValueError(f"{provider} 序列集合异常，缺少 {sorted(missing)}，多出 {sorted(extra)}")
+            bad = rows.loc[
+                rows["series_name"].ne(rows["series_code"].map(SERIES_SPECS))
+                | rows["date"].isna() | ~np.isfinite(rows["close"]) | rows["close"].le(0)
+            ]
+            if not bad.empty:
+                raise ValueError(f"{provider} 代码名称或行情异常 {bad['series_code'].unique()}")
+
         primary_quality = (
             primary_daily.groupby(
                 ["series_code", "series_name", "series_type"], as_index=False
@@ -298,19 +305,15 @@ cells = [
             how="left",
             validate="one_to_one",
         )
-        quality.to_csv(
-            DATA_DIR / "data_quality.csv", index=False, encoding="utf-8-sig"
-        )
         display(quality)
-
-        assert len(primary_quality) == 11
-        assert primary_quality["start_date"].le(pd.Timestamp("2010-01-04")).all()
-        assert primary_quality["end_date"].eq(DAILY_END).all()
-        assert primary_quality["duplicate_dates"].eq(0).all()
-        assert primary_quality["missing_close"].eq(0).all()
-        assert primary_quality["non_positive_close"].eq(0).all()
-        assert source_quality["common_rows"].ge(1_000).all()
-        assert source_quality["max_relative_diff"].lt(0.001).all()
+        failures = quality.loc[
+            quality["start_date"].gt(pd.Timestamp("2010-01-04"))
+            | quality["end_date"].ne(DAILY_END) | quality["duplicate_dates"].ne(0)
+            | quality["common_rows"].fillna(0).lt(1000)
+            | quality["max_relative_diff"].fillna(np.inf).ge(0.001)
+        ]
+        if len(quality) != len(SERIES_SPECS) or not failures.empty:
+            raise ValueError(f"日行情覆盖或双源校验不通过 {failures.to_dict('records')}")
         print("日行情覆盖、唯一键、价格范围和双源差异门禁通过")
         """
     ),
@@ -344,12 +347,21 @@ cells = [
         assert monthly_returns[SECTOR_NAMES + [BENCHMARK_NAME]].notna().all().all()
         assert month_end_dates.notna().all().all()
 
-        monthly_long.to_parquet(
-            DATA_DIR / "index_month_end.parquet", index=False
-        )
-        monthly_returns.reset_index().to_csv(
-            DATA_DIR / "monthly_returns.csv", index=False, encoding="utf-8-sig"
-        )
+        # 全部日度及月度门禁通过后再替换本地缓存。
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory(dir=DATA_DIR) as staging:
+            stage = Path(staging)
+            if update_primary:
+                primary_raw.to_parquet(stage / PRIMARY_PATH.name, index=False)
+            if update_backup:
+                backup_raw.to_parquet(stage / BACKUP_PATH.name, index=False)
+            quality.to_csv(stage / "data_quality.csv", index=False, encoding="utf-8-sig")
+            monthly_long.to_parquet(stage / "index_month_end.parquet", index=False)
+            monthly_returns.reset_index().to_csv(
+                stage / "monthly_returns.csv", index=False, encoding="utf-8-sig"
+            )
+            for item in stage.iterdir():
+                item.replace(DATA_DIR / item.name)
         print("完整月收益月份:", len(monthly_returns))
         print("月度范围:", monthly_returns.index.min(), "至", monthly_returns.index.max())
         """

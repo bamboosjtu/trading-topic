@@ -16,11 +16,13 @@ trading-topic/
 ├── .claude/              # Claude 的 skills 与本地配置
 ├── docs/
 │   ├── product/          # 产品需求与架构
-│   └── tutorial/         # 教程资料
+│   └── README.md         # 文档索引
 ├── labs/                 # 每个研究主题收敛为一个 Lab，目录形如 01_银行股定投回测/
-│   ├── 00_金融数据获取/    # 金融数据源架构、AKShare 教程、接口体检与筛选脚本
-│   ├── 01_银行股定投回测/  # 银行股定投回测完整链路：子文档 + 前置体检 + 主入口 Notebook + 核心代码 + data_source_registry + data/
-│   └── data/             # Lab 0 共享数据（如 source_healthcheck.csv）；Lab 1 自带 data/ 子目录
+│   ├── 00_金融数据获取/    # 数据源架构、AKShare 教程和接口体检
+│   ├── 01_银行股定投回测/  # 标准表、单只银行、多家并排和滚动比较
+│   ├── 02_行业走势相关性研究/
+│   ├── 03_板块周期轮动研究/
+│   └── tests/            # Labs 域内的确定性测试
 ├── research/
 │   └── bank-dca/         # 独立环境的银行股定投研究包
 ├── src/
@@ -47,10 +49,11 @@ trading-topic/
 
 Labs、Research 与 Src 使用各自环境，不共享运行时依赖。
 
-启动 Labs：
+[Labs 索引](labs/README.md)列出各实验的 Notebook 顺序和数据目录。在仓库根目录运行以下命令进行离线测试并启动 Jupyter。
 
 ```powershell
-uv sync --project labs
+uv sync --frozen --project labs
+uv run --frozen --project labs python -m unittest discover -s labs/tests -v
 uv run --project labs jupyter lab labs
 ```
 

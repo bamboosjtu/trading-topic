@@ -765,37 +765,56 @@ correlation_cells = [
             display(pd.DataFrame(history_errors))
             raise RuntimeError("历史行情存在获取失败，停止相关性计算")
 
+        expected_series = {
+            **dict(zip(top10["industry_code"], top10["industry_name"])),
+            **{code[2:]: name for code, name in benchmark_specs},
+        }
         history = pd.concat(histories, ignore_index=True)
-        history = history.loc[
-            history["date"].between(START_DATE, END_DATE)
-        ].copy()
-        history = history.dropna(subset=["date", "close"])
-        history = history.loc[history["close"].gt(0)]
+        invalid_dates = history["date"].isna()
+        if invalid_dates.any():
+            raise ValueError(f"原始行情存在无效日期 {history.loc[invalid_dates, 'series_code'].unique()}")
+        history = history.loc[history["date"].between(START_DATE, END_DATE)].copy()
         history = history.sort_values(["series_name", "date"])
-
         history_quality = (
-            history.groupby(["series_name", "series_type"], as_index=False)
+            history.groupby(["series_code", "series_name", "series_type"], as_index=False)
             .agg(
                 start_date=("date", "min"),
                 end_date=("date", "max"),
                 row_count=("date", "size"),
                 duplicate_dates=("date", lambda x: int(x.duplicated().sum())),
                 missing_close=("close", lambda x: int(x.isna().sum())),
-                max_calendar_gap_days=(
-                    "date", lambda x: int(x.sort_values().diff().dt.days.max())
-                ),
+                invalid_close=("close", lambda x: int((~np.isfinite(x) | x.le(0)).sum())),
+                max_calendar_gap_days=("date", lambda x: x.diff().dt.days.max()),
             )
         )
-        history.to_parquet(DATA_DIR / "industry_benchmark_history.parquet", index=False)
-        history_quality.to_csv(
-            DATA_DIR / "history_quality.csv", index=False, encoding="utf-8-sig"
-        )
         display(history_quality)
+        observed = dict(zip(history_quality["series_code"], history_quality["series_name"]))
+        if len(history_quality) != 12 or observed != expected_series:
+            raise ValueError(f"行业或基准集合不全，缺少 {sorted(set(expected_series) - set(observed))}")
+        bad = history_quality.loc[
+            history_quality["duplicate_dates"].gt(0) | history_quality["invalid_close"].gt(0)
+            | history_quality["start_date"].ne(pd.Timestamp("2021-01-04"))
+            | history_quality["end_date"].ne(END_DATE) | history_quality["row_count"].lt(1000)
+        ]
+        if not bad.empty:
+            raise ValueError(f"原始历史行情异常，停止写入 {bad.to_dict('records')}")
 
-        assert history_quality["duplicate_dates"].eq(0).all()
-        assert history_quality["missing_close"].eq(0).all()
-        assert history_quality["end_date"].eq(END_DATE).all()
-        assert history_quality["row_count"].min() >= 1_000
+        # 行业与宽基的开市日期集合可能不同，逐对核对实际用于相关性计算的日收益样本。
+        closes = history.pivot(index="date", columns="series_name", values="close").sort_index()
+        returns = np.log(closes).diff()
+        for name in top10["industry_name"]:
+            for _, benchmark in benchmark_specs:
+                count = len(returns[[name, benchmark]].dropna())
+                if count < 1328:
+                    raise ValueError(f"{name} 与 {benchmark} 仅有 {count} 个共同收益日，低于归档样本")
+
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory(dir=DATA_DIR) as staging:
+            stage = Path(staging)
+            history.to_parquet(stage / "industry_benchmark_history.parquet", index=False)
+            history_quality.to_csv(stage / "history_quality.csv", index=False, encoding="utf-8-sig")
+            for item in stage.iterdir():
+                item.replace(DATA_DIR / item.name)
         """
     ),
     code(
