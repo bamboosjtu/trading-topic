@@ -121,7 +121,7 @@ function experiment(
   };
 }
 
-function workspace(activeExperimentId = "experiment-last"): BacktestWorkspaceState {
+function workspace(activeExperimentId?: string): BacktestWorkspaceState {
   return {
     request: {
       ...request(),
@@ -213,8 +213,8 @@ describe("LocalDatabase", () => {
     database.addLedger({
       id: "entry-1",
       type: "buy",
-      businessDate: "2024-01-01",
-      recordedAt: "2024-01-01T00:00:00Z",
+      businessDate: "2024-01-02",
+      recordedAt: "2024-01-02T00:00:00Z",
       currency: "CNY",
       source: "user",
       symbol: "601398",

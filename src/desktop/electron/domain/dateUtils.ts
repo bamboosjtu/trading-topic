@@ -7,7 +7,7 @@
 
 /** 判断字符串是否为合法的 `YYYY-MM-DD` 日期。 */
 export function validDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return (
     Number.isFinite(date.valueOf()) &&

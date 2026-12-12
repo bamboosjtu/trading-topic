@@ -295,6 +295,11 @@ export function assertConfirmPendingDividendInput(
   if (!input || typeof input !== "object") fail("确认输入必须是对象");
   const record = input as Record<string, unknown>;
   const result: ConfirmPendingDividendInput = {};
+  if (record.expectedHoldingQuantity !== undefined) {
+    const quantity = assertFiniteNumber(record.expectedHoldingQuantity, "登记日持股");
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) fail("登记日持股必须为正整数");
+    result.expectedHoldingQuantity = quantity;
+  }
   const actualAmount = assertOptionalFiniteNumber(record.actualAmount, "实际到账金额");
   if (actualAmount !== undefined) {
     if (actualAmount <= 0) fail("实际到账金额必须大于 0");

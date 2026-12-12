@@ -479,9 +479,19 @@ function registerIpc(): void {
   });
 }
 
+// 每个便携目录使用独立的 userData，在设置好该目录后才申请实例锁。
+const ownsProfile = app.requestSingleInstanceLock();
+if (!ownsProfile) app.quit();
+app.on("second-instance", () => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (win?.isMinimized()) win.restore();
+  win?.focus();
+});
+
 app
   .whenReady()
   .then(async () => {
+    if (!ownsProfile) return;
     const databasePath = join(app.getPath("userData"), "stock-income.sqlite");
     database = await LocalDatabase.open(databasePath);
     service = new AppService(database);
@@ -544,5 +554,5 @@ app.on("before-quit", () => {
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  if (ownsProfile && service && BrowserWindow.getAllWindows().length === 0) createWindow();
 });

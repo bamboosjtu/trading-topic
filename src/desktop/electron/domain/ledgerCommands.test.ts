@@ -20,6 +20,12 @@ function entry(
 }
 
 describe("投资事实命令", () => {
+  it("日历未确认时不猜测买入日，分红仍可记录", () => {
+    const base = { businessDate: "2027-01-05", symbol: "601398", securityType: "stock" as const };
+    expect(() => normalizeLedgerInput({ ...base, type: "buy", price: 5, quantity: 1 },
+      "2027-01-06")).toThrow("缺少官方日历");
+    expect(normalizeLedgerInput({ ...base, type: "dividend", amount: 10 }, "2027-01-06").amount).toBe(10);
+  });
   it("领域层返回买入对持仓、累计买入和净投入的影响", () => {
     const preview = previewLedgerMutation(
       [],

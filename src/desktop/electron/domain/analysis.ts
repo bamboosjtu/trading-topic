@@ -135,8 +135,15 @@ export function simulateBacktest(
   }
 
   const dividendsByDate = new Map<string, DividendEvent[]>();
+  const priceDates = new Set(prices.map((price) => price.date));
   for (const event of dividendRows) {
     if (event.date < input.startDate || event.date > input.endDate) continue;
+    // 停牌证据只解释缺价，不足以确定无报价日的除权估值或回购价格。
+    if (event.date >= prices[0].date && !priceDates.has(event.date)) {
+      throw new Error(
+        `${symbol} ${event.date} 公司行动日缺少收盘价，无法核算除权净值和权益，已停止回测`,
+      );
+    }
     const group = dividendsByDate.get(event.date) ?? [];
     group.push(event);
     dividendsByDate.set(event.date, group);

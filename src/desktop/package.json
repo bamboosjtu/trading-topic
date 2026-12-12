@@ -9,7 +9,7 @@
   },
   "main": "out/main/main.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "node scripts/local-electron.mjs dev",
     "dev:renderer": "vite --config renderer/vite.config.ts",
     "check:market-calendar": "node scripts/check-market-calendar.mjs",
     "check:domain-boundaries": "node scripts/check-domain-boundaries.mjs",
@@ -26,7 +26,7 @@
     "ci": "npm run typecheck && npm run lint && npm run test:coverage && npm run build",
     "smoke:market-data": "node scripts/run-market-data-smoke.mjs",
     "release": "npm ci && npm run ci && npm run check:package && npm run smoke:market-data && node scripts/pack-portable.mjs --smoke",
-    "preview": "electron-vite preview",
+    "preview": "node scripts/local-electron.mjs preview",
     "lint": "eslint .",
     "format": "prettier --write \"electron/**/*.ts\" \"renderer/src/**/*.{ts,tsx}\" \"shared/**/*.ts\" \"scripts/**/*.mjs\"",
     "format:check": "prettier --check \"electron/**/*.ts\" \"renderer/src/**/*.{ts,tsx}\" \"shared/**/*.ts\" \"scripts/**/*.mjs\"",

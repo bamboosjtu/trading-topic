@@ -30,15 +30,14 @@ node scripts/pack-portable.mjs --smoke  # Windows 下打包、解压 ZIP 并启�
 storage,ipc}`、`shared`、渲染侧的 `api` / `_shared` / `backtest` 纯模型；页面组件与
 主进程入口不计入，避免用百分数掩盖没有测试的 UI。
 
-阈值：lines 78% / statements 78% / functions 80% / branches 74%（当前约 80.6% /
-76.9% / 82.8% / 80.6%）。降低阈值需要在本文件说明原因。
+阈值为 lines 78% / statements 78% / functions 80% / branches 74%。降低阈值需要在本文件说明原因。
 
 ## 覆盖缺口（有意保留）
 
 - `electron/main.ts`、`electron/preload.ts`、`backupRestoreWorker.ts` 没有直接单测：
   IPC 入口安全、信封与通道覆盖由 `electron/ipc/*.test.ts` 用假 ipcMain 覆盖，
   真实 Electron 启动由 `npm run smoke:app` 覆盖；
-- 页面组件只测了错误边界与防抖 Hook，没有交互级 UI 测试；
+- 渲染层覆盖接口转发、信封错误、工作区跨挂载保存、错误边界和防抖 Hook。完整页面仍需交互走查。
 - 数据源 smoke 依赖网络，不进入每次 CI。
 
 ## 测试选择原则

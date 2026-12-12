@@ -71,7 +71,29 @@ export function missingLivePriceRanges(
   database: LocalDatabase,
   requested: readonly LivePriceRange[],
 ): LivePriceRange[] {
-  return requested.flatMap((range) => {
+  // 局部补齐也要重取相交的整个 partial 覆盖，防止级联删除区间两侧的报价。
+  const expanded = requested.map((range) => {
+    const partials = database.listLiveMarketCoverage([range.symbol])
+      .filter((row) => row.adjustment === "none" && row.resultStatus === "partial");
+    let { startDate, endDate } = range;
+    let changed: boolean;
+    do {
+      changed = false;
+      for (const part of partials) {
+        if (part.requestedFrom > endDate || part.requestedThrough < startDate) continue;
+        if (part.requestedFrom < startDate) {
+          startDate = part.requestedFrom;
+          changed = true;
+        }
+        if (part.requestedThrough > endDate) {
+          endDate = part.requestedThrough;
+          changed = true;
+        }
+      }
+    } while (changed);
+    return { ...range, startDate, endDate };
+  });
+  return normalizeLivePriceRanges(expanded).flatMap((range) => {
     const coverage = database
       .listLiveMarketCoverage([range.symbol])
       .filter((item) => item.adjustment === "none")
@@ -169,6 +191,19 @@ export async function synchronizeLivePriceRanges(
         range.endDate,
       );
       const hasError = rangeErrors.length > 0;
+      // 失败重试不能抹掉此前已缓存的有效收盘价。保留原覆盖继续标记为 partial。
+      const replacing = database.listLiveMarketCoverage([range.symbol]).some(
+        (row) => row.resultStatus === "partial" &&
+          row.requestedFrom <= range.endDate && row.requestedThrough >= range.startDate,
+      );
+      if (replacing && (hasError || response.tailStatus === "incomplete")) {
+        events.push({
+          kind: hasError ? "data_quality" : "tail_incomplete",
+          ...range,
+          detail: `本次重试仍不完整，保留原覆盖。${formatIssues(response.issues)}`,
+        });
+        continue;
+      }
       snapshots.push({
         symbol: range.symbol,
         prices: response.rows,

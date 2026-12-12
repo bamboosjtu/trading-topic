@@ -39,6 +39,14 @@ const request: BacktestRequest = {
 };
 
 describe("simulateBacktest", () => {
+  it.each([0, 2])("停牌期间公司行动缺价时拒绝漏记权益，送转比例 %i", (bonusRatio) => {
+    expect(() => simulateBacktest(request, "601398", "样本", [
+      { date: "2024-01-02", close: 10 }, { date: "2024-02-01", close: 9 },
+    ], [{
+      date: "2024-01-03", recordDate: "2024-01-02", paymentDate: null,
+      perShare: bonusRatio ? 0 : 1, bonusRatio, transferRatio: 0, status: "实施",
+    }], [])).toThrow("2024-01-03 公司行动日缺少收盘价");
+  });
   it("单日投入与估值没有年化解，跨日持平的收益率为零", () => {
     const startDate = "2024-03-04";
     const prices = [{ date: startDate, close: 10 }];

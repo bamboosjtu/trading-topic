@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +50,7 @@ rmSync(buildDirectory, { recursive: true, maxRetries: 5, retryDelay: 200 });
 console.log(`已生成便携 ZIP：${archive}\n请全部解压到可写目录，双击其中的 investment_research.exe。`);
 
 if (process.argv.includes("--smoke")) {
-  const extracted = mkdtempSync(join(outputDirectory, "解压验证 "));
+  const extracted = mkdtempSync(join(tmpdir(), "攒股收息 解压验证 "));
   try {
     const executable = await extractPortableZip(archive, extracted);
     await runElectronSmoke(executable, extracted, true);

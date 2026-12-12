@@ -47,10 +47,18 @@ function provider(
 }
 
 describe("腾讯主源与新浪整段兜底", () => {
-  it("缺少请求结束年度官方日历时不阻止联网，由数据完整性判断", async () => {
-    // 年度日历检查已从联网前门禁改为后置判断。
-    // 即使结束年度（2023）没有官方日历，请求仍应到达数据源。
-    // 数据源返回区间外日期时由 assertRequestedRange 拦截。
+  it("结束年度待发布时，联网前拒绝行情请求", async () => {
+    const primary = provider("tencent", 5);
+    const fallback = provider("sina", 5);
+    await expect(fetchWithProviderFallback(
+      "prices", "601398", "2026-12-31", "2027-01-05",
+      primary, fallback, undefined, new Date("2027-01-06T08:00:00Z"),
+    )).rejects.toThrow("结束年度缺少官方日历");
+    expect(primary.fetchPrices).not.toHaveBeenCalled();
+    expect(fallback.fetchPrices).not.toHaveBeenCalled();
+  });
+
+  it("有日历时仍检查行情是否超出请求区间", async () => {
     const primary = provider("tencent", 5);
     const fallback = provider("sina", 5);
 

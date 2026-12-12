@@ -4,6 +4,7 @@ import type {
   StoredMarketCoverage,
   StoredMarketPrice,
 } from "../../shared/contracts";
+import { isMarketIssue } from "../domain/marketIssue";
 import { buildInsertSql, rows } from "./dbUtil";
 
 /**
@@ -95,51 +96,6 @@ interface MarketCoverageRow {
   issues_json: string | null;
 }
 
-/** issues_json 数组元素的合法值集合。 */
-const VALID_ISSUE_TYPES = new Set([
-  "invalid_ohlcv",
-  "invalid_date",
-  "duplicate",
-  "gap",
-]);
-const VALID_ISSUE_SEVERITIES = new Set(["warning", "error"]);
-
-/** 逐项校验 issues_json 数组元素结构。 */
-function validateIssueItems(
-  parsed: unknown[],
-): StoredMarketCoverage["issues"] {
-  const valid: NonNullable<StoredMarketCoverage["issues"]> = [];
-  for (const item of parsed) {
-    if (typeof item !== "object" || item === null) continue;
-    const obj = item as Record<string, unknown>;
-    const type = obj.type;
-    const severity = obj.severity;
-    const message = obj.message;
-    const date = obj.date;
-    if (
-      typeof type !== "string" ||
-      !VALID_ISSUE_TYPES.has(type) ||
-      typeof severity !== "string" ||
-      !VALID_ISSUE_SEVERITIES.has(severity) ||
-      typeof message !== "string" ||
-      message.length === 0
-    ) {
-      continue;
-    }
-    if (date !== undefined && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
-      continue;
-    }
-    const issue: NonNullable<StoredMarketCoverage["issues"]>[number] = {
-      type: type as NonNullable<StoredMarketCoverage["issues"]>[number]["type"],
-      severity: severity as "warning" | "error",
-      message,
-    };
-    if (typeof date === "string") issue.date = date;
-    valid.push(issue);
-  }
-  return valid;
-}
-
 /** 将 live_market_coverage SQL 行映射为 StoredMarketCoverage。 */
 function mapStoredMarketCoverage(row: MarketCoverageRow): StoredMarketCoverage {
   let issues: StoredMarketCoverage["issues"] | undefined;
@@ -147,9 +103,8 @@ function mapStoredMarketCoverage(row: MarketCoverageRow): StoredMarketCoverage {
   if (row.issues_json) {
     try {
       const parsed = JSON.parse(row.issues_json) as unknown;
-      if (Array.isArray(parsed)) {
-        // 逐项校验数组元素结构，过滤掉字段不合法的条目
-        issues = validateIssueItems(parsed);
+      if (Array.isArray(parsed) && parsed.every(isMarketIssue)) {
+        issues = parsed;
       } else {
         throw new Error("issues_json 不是数组");
       }
@@ -317,6 +272,10 @@ export function saveLiveMarketPriceSnapshots(
       // - partial 必须至少有一个 severity: error 的问题
       // - 非 partial 禁止携带 issues
       if (resultStatus === "partial") {
+        if (entry.issues?.some((issue) => !isMarketIssue(issue) || (issue.date &&
+            (issue.date < requestedFrom || (issue.endDate ?? issue.date) > requestedThrough)))) {
+          throw new Error("partial 覆盖包含无效缺口证据");
+        }
         const errorIssues = (entry.issues ?? []).filter(
           (issue) => issue.severity === "error",
         );
@@ -329,6 +288,26 @@ export function saveLiveMarketPriceSnapshots(
         throw new Error(
           `非 partial 覆盖禁止携带 issues：${entry.symbol} ${requestedFrom}..${requestedThrough}`,
         );
+      }
+      const overlaps = rows<{ coverage_id: number; requested_from: string; requested_through: string }>(
+        database,
+        `SELECT coverage_id, requested_from, requested_through FROM live_market_coverage
+         WHERE symbol = ? AND result_status = 'partial'
+           AND requested_from <= ? AND requested_through >= ?`,
+        [entry.symbol, requestedThrough, requestedFrom],
+      );
+      for (const old of overlaps) {
+        if (requestedFrom > old.requested_from || requestedThrough < old.requested_through) {
+          throw new Error("局部写入不能替换整个 partial 覆盖，请按完整区间补齐");
+        }
+        // 两源仍不完整时不以更小的价格集替换已持有的有效数据。
+        const oldDates = rows<{ trade_date: string }>(
+          database, "SELECT trade_date FROM live_market_prices WHERE coverage_id = ?", [old.coverage_id],
+        );
+        const incoming = new Set(entry.prices.map((row) => row.date));
+        if (oldDates.some((row) => !incoming.has(row.trade_date))) {
+          throw new Error("补齐结果缺少原覆盖内已有价格，已保留原行情及缺口证据");
+        }
       }
       // 检测新价格行是否与已有价格行冲突（同 symbol + trade_date）。
       if (entry.prices.length) {

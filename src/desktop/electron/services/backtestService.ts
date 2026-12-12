@@ -1,3 +1,4 @@
+import { assertOfficialEndYear } from "../domain/marketCalendar";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../shared/apiError";
 import { buildBacktestStrategyKey } from "../../shared/backtestIdentity";
@@ -176,6 +177,7 @@ export class BacktestService {
       );
     }
     assertBacktestRequest(canonicalRequest);
+    assertOfficialEndYear(canonicalRequest.endDate);
     return canonicalRequest;
   }
 
@@ -454,7 +456,7 @@ export class BacktestService {
           continue;
         }
         result.warnings.push(
-          `配股事件（除权日 ${action.exDate}，每 10 股可配 ${action.ratioPer10} 股，认购价 ${action.subscriptionPrice.toFixed(2)} 元）：R1 假设不参与且不追加资金；不复权行情中的除权后市场价格变化仍计入收益与回撤。`,
+          `配股事件（登记日 ${action.recordDate}，除权日 ${action.exDate}，每 10 股可配 ${action.ratioPer10} 股，认购价 ${action.subscriptionPrice.toFixed(2)} 元）：R1 假设不参与且不追加资金；不复权行情中的除权后市场价格变化仍计入收益与回撤。`,
         );
       }
       result.chartData =

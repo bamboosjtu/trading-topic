@@ -8,6 +8,7 @@ import { roundMoney } from "./finance";
 import { currentMarketDate, validDate } from "./dateUtils";
 import { reduceLedger } from "./ledgerReducer";
 import {
+  assertOfficialEndYear,
   tradeDateStatus,
   type TradeDateContext,
 } from "./marketCalendar";
@@ -91,6 +92,7 @@ export function normalizeLedgerInput(
   };
 
   if (input.type === "buy" || input.type === "sell") {
+    assertOfficialEndYear(input.businessDate);
     if (
       tradeDateStatus(input.businessDate, tradeDateContext) === "closed"
     ) {

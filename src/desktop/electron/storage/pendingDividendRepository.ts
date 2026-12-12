@@ -7,6 +7,7 @@ import type {
 } from "../../shared/contracts";
 import { rows } from "./dbUtil";
 import { AppError } from "../../shared/apiError";
+import { currentDividendEstimate } from "../domain/dividendDiscovery";
 import { activeLedgerEntries } from "../domain/ledgerReducer";
 import { listLedger } from "./ledgerRepository";
 
@@ -204,6 +205,7 @@ export function confirmPendingDividendAtomically(
   database: BetterSqlite3.Database,
   params: {
     pendingId: string;
+    expectedHoldingQuantity: number;
     dividendEntry: LedgerEntry;
     actualAmount: number;
   },
@@ -214,6 +216,7 @@ export function confirmPendingDividendAtomically(
   const updatePending = database.prepare(
     `UPDATE pending_dividends
        SET status = 'confirmed',
+           holding_quantity = ?, expected_amount = ?,
            confirmed_amount = ?,
            linked_entry_id = ?
      WHERE id = ? AND status = 'pending'`,
@@ -221,7 +224,14 @@ export function confirmPendingDividendAtomically(
   return database
     .transaction(() => {
       const proposed = params.dividendEntry;
-      const { effective } = activeLedgerEntries(listLedger(database));
+      const entries = listLedger(database);
+      const pending = getPendingDividend(database, params.pendingId);
+      if (!pending || pending.status !== "pending") throw new AppError("CONFLICT", "候选状态已变化");
+      const estimate = currentDividendEstimate(pending, entries);
+      if (!estimate.holdingQuantity || estimate.holdingQuantity !== params.expectedHoldingQuantity) {
+        throw new AppError("CONFLICT", "登记日持股已变化，请刷新并重新核对分红金额");
+      }
+      const { effective } = activeLedgerEntries(entries);
       const candidates = effective.filter(
         (entry) =>
           entry.type === "dividend" &&
@@ -255,6 +265,8 @@ export function confirmPendingDividendAtomically(
         );
       }
       const result = updatePending.run(
+        estimate.holdingQuantity,
+        estimate.expectedAmount,
         params.actualAmount,
         confirmed.id,
         params.pendingId,

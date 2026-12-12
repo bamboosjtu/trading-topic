@@ -78,11 +78,18 @@ export function activeLedgerEntries(
       .filter((entry) => entry.type === "adjustment" && entry.reversesEntryId)
       .map((entry) => entry.reversesEntryId!),
   );
-  const correctionTargets = new Set(
-    entries
-      .filter((entry) => entry.type === "adjustment" && entry.reversesEntryId)
-      .map((entry) => entry.reversesEntryId!),
-  );
+  // 同日修正沿用原成交位置。主动换日时按换日那次的录入时间排队。
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const orderKey = (entry: LedgerEntry): LedgerEntry => {
+    let key = entry;
+    for (let depth = 0; key.correctsEntryId; depth++) {
+      if (depth >= entries.length) throw new Error("流水修正存在循环引用");
+      const previous = byId.get(key.correctsEntryId);
+      if (!previous || previous.businessDate !== key.businessDate) break;
+      key = previous;
+    }
+    return key;
+  };
   return {
     reversedIds,
     effective: entries
@@ -92,9 +99,9 @@ export function activeLedgerEntries(
           entry.businessDate <= asOfDate &&
           !reversedIds.has(entry.id) &&
           (!entry.correctsEntryId ||
-            correctionTargets.has(entry.correctsEntryId)),
+            reversedIds.has(entry.correctsEntryId)),
       )
-      .sort(canonicalLedgerOrder),
+      .sort((a, b) => canonicalLedgerOrder(orderKey(a), orderKey(b))),
   };
 }
 
@@ -209,7 +216,7 @@ export function holdingIntervals(
   const result = new Map<string, HoldingInterval[]>();
   const quantities = new Map<string, number>();
   const starts = new Map<string, string>();
-  for (const entry of [...effective].sort(canonicalLedgerOrder)) {
+  for (const entry of effective) {
     if (
       entry.businessDate > asOfDate ||
       !entry.symbol ||
@@ -272,7 +279,7 @@ export function holdingQuantityOnDate(
 ): number {
   const { effective } = activeLedgerEntries(entries, asOfDate);
   let quantity = 0;
-  for (const entry of [...effective].sort(canonicalLedgerOrder)) {
+  for (const entry of effective) {
     if (entry.businessDate > asOfDate) break;
     if (entry.symbol !== symbol) continue;
     if (entry.type === "buy") {

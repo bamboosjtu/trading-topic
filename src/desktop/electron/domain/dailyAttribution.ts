@@ -368,13 +368,11 @@ export function buildCoverageImpairments(
     const descriptions: string[] = [];
     for (const issue of errorIssues) {
       if (issue.date) {
-        const inRange =
-          issue.date >= rangeStart &&
-          issue.date <= rangeEnd &&
-          relevantIntervals.some(
-            (r) => issue.date! >= r.from && issue.date! <= r.through,
-          );
-        if (inRange) impairedDates.add(issue.date);
+        for (const date of issue.missingDates ?? [issue.date]) {
+          if (relevantIntervals.some((r) => date >= r.from && date <= r.through)) {
+            impairedDates.add(date);
+          }
+        }
       } else {
         impairedRanges.push(...relevantIntervals);
       }

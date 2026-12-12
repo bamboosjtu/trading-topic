@@ -1,7 +1,7 @@
 import { queryKeys } from "../../api/queryKeys";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Form } from "antd";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { FormInstance } from "antd";
 import type {
   BacktestCandlePeriod,
@@ -11,6 +11,13 @@ import type {
 } from "../../api/client";
 import { api } from "../../api/client";
 import type { BacktestRangePreset } from "./dateUtils";
+
+// 切换页面会销毁 Hook，未完成的保存必须由同一 QueryClient 串行接续。
+const writes = new WeakMap<QueryClient, Promise<void>>();
+
+export function waitForWorkspaceWrites(client: QueryClient): Promise<void> {
+  return writes.get(client) ?? Promise.resolve();
+}
 
 interface UseBacktestWorkspaceOptions {
   form: FormInstance<BacktestRequest>;
@@ -34,17 +41,18 @@ export function useBacktestWorkspace({
   const [restored, setRestored] = useState(false);
   const [usingDefaultWorkspace, setUsingDefaultWorkspace] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // 自动保存的写入队列：同一时刻只允许一次 IPC 在途，期间的新状态合并为
-  // "稍后再存一次"，避免迟到的旧请求覆盖新编辑；卸载时冲刷未落盘的编辑。
+  const client = useQueryClient();
   const pendingState = useRef<BacktestWorkspaceState | null>(null);
-  const lastSavedSignature = useRef<string | null>(null);
-  const saveInFlight = useRef(false);
-  const saveAgain = useRef(false);
+  const lastQueued = useRef<string | null>(null);
   const mounted = useRef(true);
   const formValues = Form.useWatch([], form) as BacktestRequest | undefined;
   const workspace = useQuery({
     queryKey: queryKeys.backtestWorkspace,
-    queryFn: api.getBacktestWorkspace,
+    refetchOnMount: "always",
+    queryFn: async () => {
+      await waitForWorkspaceWrites(client);
+      return api.getBacktestWorkspace();
+    },
   });
 
   useEffect(() => {
@@ -55,46 +63,41 @@ export function useBacktestWorkspace({
   }, []);
 
   useEffect(() => {
-    if (!workspace.isSuccess || restored) return;
+    if (restored || !workspace.isSuccess || workspace.isFetching) return;
     if (workspace.data) {
       form.setFieldsValue(workspace.data.request);
       onRestore(workspace.data);
     }
     setRestored(true);
-  }, [form, onRestore, restored, workspace.data, workspace.isSuccess]);
+  }, [form, onRestore, restored, workspace.data, workspace.isSuccess, workspace.isFetching]);
 
   const persist = useCallback(async (): Promise<void> => {
     const state = pendingState.current;
     if (!state) return;
     // updatedAt 每次渲染都不同，比较时排除它，避免相同内容反复写盘。
     const signature = JSON.stringify({ ...state, updatedAt: "" });
-    if (signature === lastSavedSignature.current) return;
-    if (saveInFlight.current) {
-      saveAgain.current = true;
-      return;
-    }
-    saveInFlight.current = true;
-    try {
-      await api.saveBacktestWorkspace(state);
-      lastSavedSignature.current = signature;
-      if (mounted.current) setSaveError(null);
-    } catch (error) {
-      if (mounted.current) {
-        const reason =
-          error instanceof Error ? error.message : String(error);
-        setSaveError(`工作区未能保存：${reason}`);
-      }
-    } finally {
-      saveInFlight.current = false;
-      if (saveAgain.current) {
-        saveAgain.current = false;
-        void persist();
-      }
-    }
-  }, []);
+    if (signature === lastQueued.current) return;
+    lastQueued.current = signature;
+    const write = waitForWorkspaceWrites(client)
+      .then(() => api.saveBacktestWorkspace(state))
+      .then(() => {
+        client.setQueryData(queryKeys.backtestWorkspace, state);
+        if (mounted.current) setSaveError(null);
+      })
+      .catch((error: unknown) => {
+        if (lastQueued.current === signature) lastQueued.current = null;
+        const reason = error instanceof Error ? error.message : String(error);
+        if (mounted.current) setSaveError(`工作区未能保存：${reason}`);
+      });
+    writes.set(client, write);
+    await write;
+  }, [client]);
 
   useEffect(() => {
-    if (!restored || !formValues?.symbols?.length) return;
+    if (!restored || !formValues?.symbols?.length) {
+      pendingState.current = null;
+      return;
+    }
     const request = form.getFieldsValue(true);
     pendingState.current = {
       request: {
@@ -103,7 +106,7 @@ export function useBacktestWorkspace({
       },
       chartMetric,
       candlePeriod,
-      chartSymbol,
+      chartSymbol: request.symbols.includes(chartSymbol) ? chartSymbol : request.symbols[0],
       activeExperimentId,
       updatedAt: new Date().toISOString(),
     };

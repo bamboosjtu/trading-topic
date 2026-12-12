@@ -20,6 +20,17 @@ export interface DividendDiscoveryInput {
   existingDividendKeys: Set<string>; // "symbol:recordDate"
 }
 
+export function currentDividendEstimate(
+  item: PendingDividend, entries: readonly LedgerEntry[],
+): PendingDividend {
+  if (item.status !== "pending") return item;
+  const holdingQuantity = holdingQuantityOnDate(entries, item.symbol, item.recordDate);
+  return {
+    ...item, holdingQuantity,
+    expectedAmount: Math.round(holdingQuantity * item.perShare * 100) / 100,
+  };
+}
+
 export function discoverPendingDividends(
   input: DividendDiscoveryInput,
 ): PendingDividend[] {

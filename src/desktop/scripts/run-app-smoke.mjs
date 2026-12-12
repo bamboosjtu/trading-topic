@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { localRuntime } from "./local-electron.mjs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -47,7 +48,8 @@ export async function runElectronSmoke(executable, cwd, portable = false) {
   const directory = mkdtempSync(join(portable ? cwd : tmpdir(), "dividend-desk-smoke-"));
   try {
     const { env, args } = smokeLaunchOptions(directory, portable);
-    const child = spawn(executable, args, {
+    const binary = portable ? executable : localRuntime(executable, directory);
+    const child = spawn(binary, args, {
       cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";

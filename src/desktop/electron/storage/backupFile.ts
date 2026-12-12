@@ -65,15 +65,12 @@ export async function restoreWithSafetyBackup(
   incoming: ValidatedBackupPayload,
   safetyPath: string,
 ): Promise<void> {
-  const before = database.changeCount();
+  const before = database.backupRevision();
   await writeBackupFile(
     safetyPath,
     database.exportBackup(),
     database.getSchemaVersion(),
     database.getSchemaFingerprint(),
   );
-  if (database.changeCount() !== before) {
-    throw new Error("保存安全备份期间本地数据库发生写入，请重试恢复");
-  }
-  database.restoreBackup(incoming);
+  database.restoreBackup(incoming, before);
 }

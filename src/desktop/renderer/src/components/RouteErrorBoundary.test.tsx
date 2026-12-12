@@ -17,7 +17,7 @@ describe("RouteErrorBoundary", () => {
 
   it("捕获子组件异常并显示可恢复错误页", () => {
     render(
-      <MemoryRouter initialEntries={["/boom"]}>
+      <MemoryRouter initialEntries={["/boom"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <RouteErrorBoundary>
           <Routes>
             <Route path="/boom" element={<Boom />} />

@@ -10,7 +10,7 @@ import type {
 import { fetchVerifiedCorporateActions } from "../data/corporateActions";
 import { currentMarketDate } from "../domain/dateUtils";
 import { activeLedgerEntries } from "../domain/ledgerReducer";
-import { discoverPendingDividends } from "../domain/dividendDiscovery";
+import { currentDividendEstimate, discoverPendingDividends } from "../domain/dividendDiscovery";
 import type { LocalDatabase } from "../storage/database";
 import type { LedgerService } from "./ledgerService";
 
@@ -94,12 +94,14 @@ export class DividendService {
       }
     }
 
+    // 联网期间可能已修正流水，发现时重新读取登记日事实。
+    const latestEntries = this.database.listLedger();
     const existingPending = this.database.listPendingDividends();
     const existingPendingKeys = new Set(
       existingPending.map((pending) => `${pending.symbol}:${pending.recordDate}`),
     );
     const existingDividendKeys = new Set(
-      activeLedgerEntries(entries, endDate)
+      activeLedgerEntries(latestEntries, endDate)
         .effective.filter(
           (entry) => entry.type === "dividend" && entry.symbol && entry.recordDate,
         )
@@ -107,7 +109,7 @@ export class DividendService {
     );
 
     const candidates = discoverPendingDividends({
-      entries,
+      entries: latestEntries,
       stockLookup,
       corporateActions,
       existingPendingKeys,
@@ -130,7 +132,10 @@ export class DividendService {
   }
 
   listPendingDividends(): PendingDividend[] {
-    return this.database.listPendingDividends();
+    const entries = this.database.listLedger();
+    return this.database.listPendingDividends()
+      .map((item) => currentDividendEstimate(item, entries))
+      .filter((item) => item.status !== "pending" || item.holdingQuantity > 0);
   }
 
   confirmPendingDividend(
@@ -170,7 +175,12 @@ export class DividendService {
       );
     }
 
-    const amount = input.actualAmount ?? pending.expectedAmount;
+    const estimate = currentDividendEstimate(pending, this.database.listLedger());
+    const expected = input.expectedHoldingQuantity ?? pending.holdingQuantity;
+    if (!estimate.holdingQuantity || estimate.holdingQuantity !== expected) {
+      throw new AppError("CONFLICT", "登记日持股已变化，请刷新并重新核对分红金额");
+    }
+    const amount = input.actualAmount ?? estimate.expectedAmount;
 
     const preview = this.ledger.preview({
       type: "dividend",
@@ -192,6 +202,7 @@ export class DividendService {
     };
     const confirmed = this.database.confirmPendingDividendAtomically({
       pendingId: id,
+      expectedHoldingQuantity: expected,
       dividendEntry,
       actualAmount: amount,
     });

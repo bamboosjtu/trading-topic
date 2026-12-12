@@ -8,7 +8,9 @@ import { LIVE_PRICE_REFRESH_LOOKBACK_MONTHS } from "../../shared/constants";
 import { addMonths, currentMarketDate, monthEnd } from "../domain/dateUtils";
 import { buildIncomeCalendar } from "../domain/incomeCalendar";
 import {
-  latestCompletedTradingDate,
+  assertOfficialEndYear,
+  expectedTradingDatesInRange,
+  hasOfficialCalendar,
   latestTradingDateInMonth,
 } from "../domain/marketCalendar";
 import { buildPositionsOverview } from "../domain/positionsView";
@@ -81,6 +83,7 @@ export class LiveService {
       };
     }
     const endDate = completedMarketDate(this.database);
+    assertOfficialEndYear(endDate);
     const startDate = addMonths(
       endDate,
       -LIVE_PRICE_REFRESH_LOOKBACK_MONTHS,
@@ -183,8 +186,10 @@ export class LiveService {
   async getIncomeCalendar(
     query: IncomeCalendarQuery,
   ): Promise<IncomeCalendarView> {
+    const today = currentMarketDate();
+    const currentMonth = query.month === today.slice(0, 7);
     const requestedMonthEnd =
-      query.month === currentMarketDate().slice(0, 7)
+      currentMonth
         ? completedMarketDate(this.database)
         : monthEnd(query.month);
     const entries = this.database.listLedger();
@@ -205,20 +210,16 @@ export class LiveService {
     );
     const issues = events.map(formatIncomeCalendarIssue);
     const snapshot = liveDataSnapshot(this.database, entries);
-    const actualMonthCutoff =
-      latestTradingDateInMonth(
-        query.month,
-        this.database.listLiveMarketDates(),
-      ) ??
-      (query.month === currentMarketDate().slice(0, 7)
-        ? latestCompletedTradingDate(
-            new Date(),
-            this.database.listLiveMarketDates(),
-          )
-        : null);
+    // 估值边界由日历确定，不能用供应商恰好返回的最后一行缩短整月。
+    const official = hasOfficialCalendar(Number(query.month.slice(0, 4)));
+    const valuationCutoff = currentMonth
+      ? requestedMonthEnd
+      : official
+        ? expectedTradingDatesInRange(`${query.month}-01`, requestedMonthEnd).at(-1) ?? null
+        : latestTradingDateInMonth(query.month, this.database.listLiveMarketDates());
     const factAsOfDate = [
       monthEnd(query.month),
-      currentMarketDate(),
+      today,
     ].sort()[0];
     return buildIncomeCalendar(
       snapshot.entries,
@@ -226,7 +227,7 @@ export class LiveService {
       this.catalog.localStockUniverse(),
       query,
       issues,
-      { factAsOfDate, valuationCutoff: actualMonthCutoff },
+      { factAsOfDate, valuationCutoff },
       snapshot.coverage,
     );
   }

@@ -687,6 +687,8 @@ export interface PendingDividendDiscoveryResult {
 }
 
 export interface ConfirmPendingDividendInput {
+  /** 确认窗口打开时显示的登记日持股，防止修正后沿用旧估算。 */
+  expectedHoldingQuantity?: number;
   /** 用户确认的实际到账金额；不填时使用 expectedAmount */
   actualAmount?: number;
   /**

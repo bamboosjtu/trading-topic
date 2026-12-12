@@ -41,6 +41,7 @@ import {
   type SecurityType,
 } from "../api/client";
 import { LIVE_LEDGER_PAGE_SIZES } from "../../../shared/constants";
+import { isAppError } from "../../../shared/apiError";
 import {
   ENTRY_TYPE_LABELS,
   ENTRY_TYPE_OPTIONS,
@@ -176,6 +177,7 @@ export function TradesPage() {
   });
   const resetPage = () => setPage(1);
   const refreshLivePages = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.pendingDividends });
     void queryClient.invalidateQueries({ queryKey: queryKeys.ledgerRoot });
     void queryClient.invalidateQueries({ queryKey: queryKeys.positions });
     void queryClient.invalidateQueries({ queryKey: queryKeys.incomeCalendarRoot });
@@ -231,7 +233,13 @@ export function TradesPage() {
         setEntryModalOpen(true);
       }
     },
-    onError: (error) => message.error(error.message),
+    onError: (error) => {
+      message.error(error.message);
+      if (isAppError(error) && error.code === "CONFLICT") {
+        setConfirmState(null);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.pendingDividends });
+      }
+    },
   });
   const ignoreMutation = useMutation({
     mutationFn: (id: string) => api.ignorePendingDividend(id),
@@ -271,6 +279,7 @@ export function TradesPage() {
       return;
     }
     const input: ConfirmPendingDividendInput = {
+      expectedHoldingQuantity: confirmState.candidate.holdingQuantity,
       actualAmount: confirmState.actualAmount,
       actualPaymentDate: confirmState.actualPaymentDate.format("YYYY-MM-DD"),
     };

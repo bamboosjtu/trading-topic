@@ -1,6 +1,6 @@
 import { queryKeys } from "../api/queryKeys";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, App, Button, Form, Skeleton, Space } from "antd";
+import { Alert, App, Button, Form, Popconfirm, Skeleton, Space } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -289,6 +289,23 @@ export function BacktestPage() {
             回测规则说明
             <InfoCircleOutlined />
           </button>
+          {pageTab === "run" && workspacePersistence.restored ? (
+            <Popconfirm
+              title="重置当前工作区？"
+              description="恢复默认参数和图表选择，保留全部历史实验和实盘流水。"
+              onConfirm={() => {
+                beginDraft();
+                setActiveExperimentError(null);
+                form.resetFields();
+                setRangePreset(3);
+                setChartSymbol("601398");
+                setChartMetric("kline");
+                setCandlePeriod("day");
+              }}
+            >
+              <Button type="link" disabled={runBacktest.isPending}>重置工作区</Button>
+            </Popconfirm>
+          ) : null}
         </div>
       </header>
 
@@ -382,7 +399,7 @@ export function BacktestPage() {
           config={
             <BacktestConfig
               form={form}
-              disabled={viewingReadonly}
+              disabled={viewingReadonly || !workspacePersistence.restored}
               rangePreset={rangePreset}
               rulesExpanded={rulesExpanded}
               instrumentOptions={instrumentOptions}

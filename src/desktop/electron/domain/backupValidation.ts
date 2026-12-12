@@ -3,7 +3,6 @@ import type {
   AdjustedBar,
   BacktestExperiment,
   BacktestResult,
-  BacktestWorkspaceState,
   BackupPayload,
   DividendEvent,
   LedgerEntry,
@@ -11,8 +10,12 @@ import type {
   ValidatedBackupPayload,
 } from "../../shared/contracts";
 import { assertBacktestDataQuality } from "./backtestDataQuality";
+import { assertWorkspace } from "./backtestWorkspace";
 import { assertBacktestRequest } from "./analysis";
-import { validDate } from "./dateUtils";
+import { currentMarketDate, validDate } from "./dateUtils";
+import { isConfirmedMarketClosureDate } from "./marketCalendar";
+import { isMarketIssue } from "./marketIssue";
+import { assertTradingInterruptionInput } from "../../shared/ipcValidation";
 import { reduceLedger } from "./ledgerReducer";
 import { inheritDividendOrigin } from "./ledgerCommands";
 
@@ -52,6 +55,7 @@ function validateLedgerGraph(entries: readonly LedgerEntry[]): LedgerEntry[] {
   );
   const ids = new Set(entries.map((entry) => entry.id));
   const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+  const today = currentMarketDate();
   const reversedTargets = new Set<string>();
   const replacements = new Map<string, LedgerEntry>();
   // 预计算所有冲正流水指向的原流水 ID，避免后续对每个 correctsEntryId
@@ -81,7 +85,13 @@ function validateLedgerGraph(entries: readonly LedgerEntry[]): LedgerEntry[] {
     ) {
       throw new Error("备份包含不属于当前 R1 schema 的投资事实");
     }
+    if (entry.type !== "adjustment" && entry.businessDate > today) {
+      throw new Error("备份流水业务日期晚于当前市场日期");
+    }
     if (entry.type === "buy" || entry.type === "sell") {
+      if (isConfirmedMarketClosureDate(entry.businessDate)) {
+        throw new Error("备份买卖流水日期为已确认休市日");
+      }
       if (
         !positive(entry.price) ||
         !positive(entry.quantity) ||
@@ -528,9 +538,18 @@ function assertMarketSnapshots(backup: BackupPayload): void {
   }
   assertUnique(marketKeys, "历史行情主键");
 
+  const coverageById = new Map(backup.liveMarketCoverage.map((row) => [row.coverage_id, row]));
+  if (coverageById.size !== backup.liveMarketCoverage.length) {
+    throw new Error("备份实盘行情覆盖 ID 重复");
+  }
   const liveKeys: string[] = [];
   for (const row of backup.liveMarketPrices) {
     assertMarketProvenance(row);
+    const coverage = coverageById.get(row.coverage_id);
+    if (row.adjustment !== "none" || !coverage || coverage.symbol !== row.symbol ||
+        coverage.adjustment !== "none" || coverage.data_cutoff !== row.data_cutoff) {
+      throw new Error("备份包含非法行情覆盖记录，实盘仅接受同标的、同截止日的不复权价格");
+    }
     if (
       !validDate(row.trade_date) ||
       !positive(row.close) ||
@@ -547,6 +566,7 @@ function assertMarketSnapshots(backup: BackupPayload): void {
   for (const row of backup.liveMarketCoverage) {
     assertMarketProvenance(row);
     const validRange =
+      row.adjustment === "none" && Number.isSafeInteger(row.coverage_id) && row.coverage_id > 0 &&
       validDate(row.requested_from) &&
       validDate(row.requested_through) &&
       row.requested_from <= row.requested_through;
@@ -594,21 +614,12 @@ function assertMarketSnapshots(backup: BackupPayload): void {
       if (!Array.isArray(parsed) || !parsed.length) {
         throw new Error("备份 partial 覆盖的 issues_json 必须是非空数组");
       }
-      for (const issue of parsed) {
-        if (
-          !isObject(issue) ||
-          typeof issue.severity !== "string" ||
-          !["warning", "error"].includes(issue.severity) ||
-          typeof issue.type !== "string" ||
-          !["invalid_ohlcv", "invalid_date", "duplicate", "gap"].includes(
-            issue.type,
-          ) ||
-          typeof issue.message !== "string" ||
-          (issue.date !== undefined &&
-            (typeof issue.date !== "string" || !validDate(issue.date)))
-        ) {
-          throw new Error("备份 partial 覆盖的 issue 结构非法");
-        }
+      if (!parsed.every(isMarketIssue) ||
+          !parsed.some((issue) => issue.severity === "error") ||
+          parsed.some((issue) => issue.date && (
+            issue.date < row.requested_from || (issue.endDate ?? issue.date) > row.requested_through
+          ))) {
+        throw new Error("备份 partial 覆盖的 issue 结构非法");
       }
     }
     const matching = backup.liveMarketPrices.filter(
@@ -675,30 +686,12 @@ function assertMarketSnapshots(backup: BackupPayload): void {
   assertUnique(actionKeys, "公司行动主键");
 }
 
-function assertWorkspace(
-  workspace: BacktestWorkspaceState | null,
-  experiments: readonly BacktestExperiment[],
-): void {
-  if (workspace === null) return;
-  if (!isObject(workspace)) throw new Error("备份工作区结构非法");
-  assertBacktestRequest(workspace.request);
-  if (
-    !["kline", "return", "drawdown"].includes(workspace.chartMetric) ||
-    !["day", "week", "month"].includes(workspace.candlePeriod) ||
-    !workspace.request.symbols.includes(workspace.chartSymbol) ||
-    !validTimestamp(workspace.updatedAt) ||
-    (workspace.activeExperimentId !== undefined &&
-      !experiments.some(
-        (item) => item.experimentId === workspace.activeExperimentId,
-      ))
-  ) {
-    throw new Error("备份工作区字段或实验引用非法");
-  }
-}
-
 function assertPendingDividends(
   pendingDividends: readonly PendingDividend[],
+  entries: readonly LedgerEntry[],
 ): void {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const linkedIds = new Set<string>();
   assertUnique(
     pendingDividends.map((item) => item.id),
     "待确认分红 ID",
@@ -730,11 +723,17 @@ function assertPendingDividends(
     ) {
       throw new Error("备份包含非法待确认分红候选");
     }
-    if (
-      item.status === "confirmed" &&
-      item.confirmedAmount === undefined
-    ) {
-      throw new Error("备份包含已确认但缺少实际到账金额的待确认分红");
+    if (item.status === "confirmed") {
+      const fact = item.linkedEntryId && byId.get(item.linkedEntryId);
+      if (!fact || fact.type !== "dividend" || fact.symbol !== item.symbol ||
+          fact.securityType !== item.securityType || fact.recordDate !== item.recordDate ||
+          fact.amount !== item.confirmedAmount || fact.businessDate < item.exDate ||
+          (fact.perShare !== undefined && fact.perShare !== item.perShare) || linkedIds.has(fact.id)) {
+        throw new Error("备份已确认分红与原始到账流水不一致");
+      }
+      linkedIds.add(fact.id);
+    } else if (item.confirmedAmount !== undefined || item.linkedEntryId !== undefined) {
+      throw new Error("备份未确认分红不能包含已到账关联");
     }
     if (
       Math.abs(
@@ -769,6 +768,7 @@ export function validateBackup(
     !Array.isArray(payload.stockUniverse) ||
     !isObject(payload.settings) ||
     !Object.prototype.hasOwnProperty.call(payload, "backtestWorkspace") ||
+    !Array.isArray(payload.tradingInterruptions) ||
     !Array.isArray(payload.pendingDividends)
   ) {
     throw new Error("备份结构或 schema 版本不兼容");
@@ -787,7 +787,15 @@ export function validateBackup(
   assertBacktestExperiments(backup.backtestExperiments);
   assertMarketSnapshots(backup);
   assertDirectory(backup);
-  assertWorkspace(backup.backtestWorkspace, backup.backtestExperiments);
-  assertPendingDividends(backup.pendingDividends);
+  assertWorkspace(backup.backtestWorkspace, (id) =>
+    backup.backtestExperiments.some((experiment) => experiment.experimentId === id),
+  );
+  assertPendingDividends(backup.pendingDividends, ledgerEntries);
+  const interruptions = backup.tradingInterruptions.map((row) => {
+    const item = assertTradingInterruptionInput(row);
+    if (!validTimestamp(item.fetchedAt)) throw new Error("备份停复牌证据缺少采集时间");
+    return [item.symbol, item.startDate, item.endDate, item.reason].join("|");
+  });
+  assertUnique(interruptions, "停复牌证据");
   return { ...backup, ledgerEntries } as ValidatedBackupPayload;
 }

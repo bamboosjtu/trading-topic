@@ -80,14 +80,16 @@ npm run pack:portable
 npm run release
 ```
 
-两个命令都在项目内生成一个 ZIP。在资源管理器中右键 ZIP，选择“全部解压”，目标选一个可写文件夹。打开解压后的文件夹，双击 `investment_research.exe`。应用直接从这里运行，账本和会话数据保存在同级 `data/`。搬迁时复制整个文件夹。升级时先退出应用，保留原有 `data/`；使用更早版本的用户也可通过设置页导出、恢复 JSON 备份。
+两个命令都在项目内生成一个 ZIP。在资源管理器中右键 ZIP，选择“全部解压”，目标选择普通完整性、可写的文件夹。打开解压后的文件夹，双击 `investment_research.exe`。账本和会话数据保存在同级 `data/`。同一目录只运行一个应用实例。搬迁时复制整个文件夹。升级前先退出应用并保留原有 `data/`，也可通过设置页导出、恢复当前版本的 JSON 备份。
+
+Windows 上的 `dev`、`preview` 和 `smoke:app` 默认将项目依赖里的同版 Electron 复制到独立的系统临时目录，退出后清理副本。用户为开发或预览显式配置的 `ELECTRON_EXEC_PATH` 仍可使用。成品 ZIP 在新建的系统临时目录中解压验证。所有路径都保留沙箱，避免从项目目录继承低完整性标签。预览已有构建可运行 `npm run preview -- --skipBuild`，打包期间请勿并发重建 `out/`。
 
 `npm run smoke:app` 使用项目里的 Electron 检查已有的 `out/`。`npm run release` 将成品 ZIP 解压到新建的测试目录，在原有的 `TEMP`、`TMP` 环境中直接启动 EXE，检查渲染器沙箱、IPC 和同级 SQLite 账本。失败时终端显示退出码，并保留 ZIP。[发布手册](../../docs/product/RUNBOOK.md)
 
 构建门禁（`prebuild` / `pretest`）会检查：当前年度交易日历为 official、最大 15 年
 区间年度齐全、产品代码没有跨域引用、CSS 没有新增未登记颜色。
 
-桌面源码或工作流变更时，push 和 PR 会在 Windows 上运行 `desktop-ci`。本地使用 `npm ci` 后执行 `npm run ci` 可复验同一套检查。
+桌面源码或工作流变更时，push 和 PR 会在 Windows 上运行 `desktop-ci`。本地使用 `npm ci` 后执行 `npm run ci` 可复验同一套检查。集成测试同时覆盖同一 SQLite 文件的两个连接，渲染侧测试确认保存后切页或恢复备份不会用缓存覆盖新状态。
 
 需要分发 ZIP 时，在 GitHub **Actions → desktop-release → Run workflow** 选择分支并运行。工作流验证源码、构建、包内容及成品 ZIP 的实际启动，全部通过后可从本次运行的 **Artifacts** 下载 ZIP。真实行情验收在能访问交易所的本地环境运行 `npm run smoke:market-data`，本地 `npm run release` 也包含这项检查。
 

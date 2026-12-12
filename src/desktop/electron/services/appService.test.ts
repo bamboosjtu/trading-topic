@@ -699,6 +699,7 @@ describe("AppService 回测试验", () => {
       completeMarketResponse({
         rows: [
           { date: "2024-01-02", close: 3.5 },
+          { date: "2024-01-15", close: 3.45 },
           { date: "2024-02-01", close: 3.6 },
         ],
         provenance: {
@@ -780,6 +781,7 @@ describe("AppService 回测试验", () => {
     expect(experiment.results[0]).toMatchObject({
       symbol: "510300",
       name: "沪深300ETF",
+      metrics: { totalDividend: 42.86 },
     });
     expect(fetchVerifiedCorporateActions).toHaveBeenCalledWith(
       "510300",
@@ -946,6 +948,9 @@ describe("AppService 回测试验", () => {
       (warning) => warning.startsWith("配股事件"),
     );
     expect(rightsIssueWarnings).toHaveLength(1);
+    expect(rightsIssueWarnings[0]).toContain("登记日 2024-01-19");
+    expect(service.getBacktestExperiment(experiment.experimentId).results[1].warnings)
+      .toContain(rightsIssueWarnings[0]);
     expect(rightsIssueWarnings[0]).toContain("除权日 2024-01-20");
     expect(rightsIssueWarnings[0]).toContain("R1 假设不参与");
   });
@@ -1477,6 +1482,31 @@ describe("AppService 实盘流水", () => {
       scope: "all",
     });
     expect(fetchUnadjustedPrices).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("月末缺价仅影响仍在持有的标的，持有=%s", async (held) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-05T08:00:00Z"));
+    const { service } = await serviceWithDatabase();
+    const trade = { symbol: "601398", securityType: "stock" as const, quantity: 100 };
+    service.addLedger({ ...trade, type: "buy", businessDate: "2026-07-29", price: 10 });
+    if (!held) service.addLedger({ ...trade, type: "sell", businessDate: "2026-07-30", price: 11 });
+    const response = completeMarketResponse({
+      rows: [{ date: "2026-07-29", close: 10 }, { date: "2026-07-30", close: 11 }],
+      provenance: { source: "tencent", primarySource: "tencent", fallbackUsed: false,
+        adjustment: "none", fetchedAt: "2026-08-01T08:00:00Z", dataCutoff: "2026-07-30",
+        caliberVersion: BACKTEST_CALIBER_VERSION },
+    });
+    vi.mocked(fetchUnadjustedPrices).mockResolvedValue({
+      ...response, tailStatus: held ? "incomplete" : "complete",
+    });
+    const view = await service.getIncomeCalendar({ month: "2026-07", scope: "all" });
+    expect(view.metrics.month.amount).toBe(held ? null : 100);
+    if (held) {
+      expect(view.metrics.month.rate).toBeNull();
+      expect(view.quality.status).toBe("partial");
+      expect(view.quality.missingDates).toContain("2026-07-31");
+    }
   });
 
   it("历史月份以月内最后有效交易日作为实际数据截止", async () => {
@@ -2232,6 +2262,8 @@ describe("AppService 分红候选确认与发现", () => {
         perShare: 0.3,
         expectedAmount: 30,
       });
+      service.addLedger({ type: "buy", symbol: candidate.symbol, securityType: "stock",
+        businessDate: "2026-07-01", price: 5, quantity: candidate.holdingQuantity });
       database.insertPendingDividend(candidate);
       const input = {
         type: "dividend" as const,
@@ -2263,6 +2295,36 @@ describe("AppService 分红候选确认与发现", () => {
       }
     },
   );
+
+  it("修正或冲正持仓后复核待确认候选，保留用户实际金额", async () => {
+    const { service, database } = await serviceWithDatabase();
+    const buy = { type: "buy" as const, symbol: "601398", securityType: "stock" as const,
+      price: 10, quantity: 100, businessDate: "2026-07-01" };
+    const original = service.addLedger(buy);
+    const pending = makePendingDividend({ paymentDate: "2026-07-16" });
+    database.insertPendingDividend(pending);
+    const replacement = service.correctLedger(original.id, { ...buy, quantity: 200 });
+    expect(service.listPendingDividends()[0]).toMatchObject({ holdingQuantity: 200, expectedAmount: 40 });
+    expect(() => service.confirmPendingDividend(pending.id, {})).toThrow("登记日持股已变化");
+    expect(() => service.confirmPendingDividend(pending.id, {
+      expectedHoldingQuantity: 100, actualAmount: 20,
+    })).toThrow("登记日持股已变化");
+    const fact = service.confirmPendingDividend(pending.id, {
+      expectedHoldingQuantity: 200, actualAmount: 38,
+    });
+    expect(fact.amount).toBe(38);
+    database.insertPendingDividend({ ...pending, id: "other", recordDate: "2026-07-13" });
+    service.reverseLedger(replacement.id, "冲正");
+    expect(service.listPendingDividends()).toMatchObject([
+      { status: "confirmed", confirmedAmount: 38, holdingQuantity: 200 },
+    ]);
+    expect(() => service.confirmPendingDividend("other", {})).toThrow("登记日持股");
+    const backup = database.exportBackup();
+    const check = () => validateBackup(backup, database.getSchemaVersion(), database.getSchemaFingerprint());
+    expect(check).not.toThrow();
+    backup.pendingDividends[0].linkedEntryId = "missing";
+    expect(check).toThrow("原始到账流水");
+  });
 
   it("确认分红时缺少到账日且未填写实际到账日则拒绝", async () => {
     const { service, database } = await serviceWithDatabase();

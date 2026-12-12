@@ -4,6 +4,31 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { readBackupFile, restoreWithSafetyBackup, writeBackupFile } from "./backupFile";
 import { LocalDatabase } from "./database";
+import { validateBackup } from "../domain/backupValidation";
+
+it("同一账本的第二个连接在安全备份期间提交，覆盖必须中止", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "backup-concurrent-"));
+  const path = join(directory, "shared.sqlite");
+  const a = await LocalDatabase.open(path);
+  const b = await LocalDatabase.open(path);
+  try {
+    const empty = validateBackup(a.exportBackup(), a.getSchemaVersion(), a.getSchemaFingerprint());
+    const row = {
+      id: "s1", type: "buy", symbol: "601398", securityType: "stock",
+      price: 5, quantity: 100, businessDate: "2025-01-06",
+      recordedAt: "2025-01-06T09:00:00Z", currency: "CNY", source: "user",
+    } as const;
+    a.addLedger(row);
+    const restoring = restoreWithSafetyBackup(a, empty, join(directory, "safe.json"));
+    b.addLedger({ ...row, id: "s2" });
+    await expect(restoring).rejects.toThrow("发生写入");
+    expect(a.listLedger().map((item) => item.id).sort()).toEqual(["s1", "s2"]);
+  } finally {
+    a.close();
+    b.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it.each([63, 65])(
   "主备份与覆盖前安全备份可在 %i MiB 往返",

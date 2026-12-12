@@ -105,8 +105,12 @@ export class LocalDatabase {
     return SCHEMA_VERSION;
   }
 
-  changeCount(): number {
-    return this.database.prepare("SELECT total_changes()").pluck().get() as number;
+  // total_changes 只统计本连接，data_version 只反映其他连接已提交的变更。
+  // 两者都必须在同一连接上取样、比较。
+  backupRevision(): string {
+    const local = this.database.prepare("SELECT total_changes()").pluck().get();
+    const external = this.database.pragma("data_version", { simple: true });
+    return `${local}/${external}`;
   }
 
   /**
@@ -382,6 +386,7 @@ export class LocalDatabase {
    */
   confirmPendingDividendAtomically(params: {
     pendingId: string;
+    expectedHoldingQuantity: number;
     dividendEntry: LedgerEntry;
     actualAmount: number;
   }): LedgerEntry {
@@ -509,12 +514,12 @@ export class LocalDatabase {
   }
 
   exportBackup(): BackupPayload {
-    return exportBackupFrom(this.database, {
+    return this.database.transaction(() => exportBackupFrom(this.database, {
       getSettings: () => this.getSettings(),
       listStockUniverse: () => this.listStockUniverse(),
       listPendingDividends: () => this.listPendingDividends(),
       listTradingInterruptions: () => this.listTradingInterruptions(),
-    });
+    }))();
   }
 
   /**
@@ -531,7 +536,13 @@ export class LocalDatabase {
    * TypeScript 会拒绝直接传入 `BackupPayload` 或 `unknown`，
    * 避免未校验的备份触发破坏性覆盖。
    */
-  restoreBackup(backup: ValidatedBackupPayload): void {
-    restoreBackupFrom(this.database, backup);
+  restoreBackup(backup: ValidatedBackupPayload, expectedRevision?: string): void {
+    // 先取得写锁再复核，消除检查和覆盖事务之间的并发写入窗口。
+    this.database.transaction(() => {
+      if (expectedRevision !== undefined && this.backupRevision() !== expectedRevision) {
+        throw new Error("保存安全备份期间本地数据库发生写入，请重试恢复");
+      }
+      restoreBackupFrom(this.database, backup);
+    }).immediate();
   }
 }

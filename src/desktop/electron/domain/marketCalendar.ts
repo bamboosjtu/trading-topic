@@ -82,13 +82,13 @@ export function marketCalendarDiagnostics(
   return diagnostics.sort((left, right) => left.year - right.year);
 }
 
-/**
- * 校验行情请求区间的日期格式与顺序，不检查年度日历可用性。
- *
- * 年度日历的检查已从联网前门禁改为后置判断：数据精确到达请求结束日时
- * 不需要日历；数据截止早于结束日时由 `isConfirmedMarketClosureRange`
- * 判断尾部缺口是否属于合法休市。历史区间内部始终不需要年度日历。
- */
+/** 结束日必须可由独立日历验证，内部未覆盖年度由质量分级披露。 */
+export function assertOfficialEndYear(endDate: string): void {
+  if (!hasOfficialCalendar(Number(endDate.slice(0, 4)))) {
+    throw new Error(`结束年度缺少官方日历：${endDate.slice(0, 4)}，请更新日历后重试`);
+  }
+}
+
 export function assertValidMarketDateRange(
   startDate: string,
   endDate: string,
@@ -96,6 +96,7 @@ export function assertValidMarketDateRange(
   if (!validDate(startDate) || !validDate(endDate) || startDate > endDate) {
     throw new Error("行情请求区间必须使用合法且有序的 YYYY-MM-DD");
   }
+  assertOfficialEndYear(endDate);
 }
 
 function isWeekend(date: string): boolean {
@@ -135,9 +136,9 @@ export function confirmedClosuresInYear(year: number): string[] {
 
 /**
  * 指定年度是否已有上交所正式公告日历。只有拥有正式日历的年度才能
- * 逐交易日核对行情完整性；其余年度仅能依靠周末规则和 120 天阈值。
+ * 逐交易日核对行情完整性；其余年度只能确认周末。
  */
-function hasOfficialCalendar(year: number): boolean {
+export function hasOfficialCalendar(year: number): boolean {
   return ANNUAL_MARKET_CALENDARS.some(
     (calendar) => calendar.year === year && calendar.status === "official",
   );

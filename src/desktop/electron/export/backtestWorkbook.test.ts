@@ -85,6 +85,8 @@ describe("回测 XLSX 导出", () => {
       result("601398", "工商银行", 3),
     ];
     results[0].metrics.xirr = 0;
+    const rights = "配股事件（登记日 2024-01-19，除权日 2024-01-20）";
+    results[0].warnings.push(rights);
     results[1].metrics.xirr = null;
     const output = await buildBacktestWorkbook({
       experimentId: "experiment-1",
@@ -105,6 +107,7 @@ describe("回测 XLSX 导出", () => {
     });
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(output.buffer);
+    expect(JSON.stringify(workbook.worksheets[0].getSheetValues())).toContain(rights);
     expect(workbook.worksheets[0]?.getCell("M2").value).toBe(0);
     expect(workbook.worksheets[0]?.getCell("M3").value).toBeNull();
 

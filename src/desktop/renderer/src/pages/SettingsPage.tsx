@@ -1,3 +1,4 @@
+import { waitForWorkspaceWrites } from "./backtest/useBacktestWorkspace";
 import { queryKeys } from "../api/queryKeys";
 import { useState } from "react";
 import {
@@ -426,9 +427,14 @@ export function SettingsPage() {
     onError: (error) => message.error(error.message),
   });
   const restoreBackup = useMutation({
-    mutationFn: api.restoreBackup,
+    mutationFn: async () => {
+      await waitForWorkspaceWrites(queryClient);
+      return api.restoreBackup();
+    },
     onSuccess: async (result) => {
       if (result.cancelled) return;
+      // 恢复后旧库的工作区和不可变实验（无限 staleTime）都不能再用于初始化。
+      queryClient.removeQueries({ type: "inactive" });
       await queryClient.invalidateQueries();
       message.success(
         result.safetyBackupPath

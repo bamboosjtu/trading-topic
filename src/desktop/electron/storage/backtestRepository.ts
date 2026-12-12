@@ -12,6 +12,7 @@ import {
 } from "../domain/backtestDataQuality";
 import { rows } from "./dbUtil";
 import { insertMarketData } from "./marketRepository";
+import { alignChartSymbol, assertWorkspace } from "../domain/backtestWorkspace";
 
 export function insertExperiment(
   database: BetterSqlite3.Database,
@@ -283,7 +284,7 @@ export function getBacktestWorkspace(
     "SELECT state_json FROM backtest_workspace WHERE id = 1",
   )[0];
   return row
-    ? (JSON.parse(row.state_json) as BacktestWorkspaceState)
+    ? alignChartSymbol(JSON.parse(row.state_json) as BacktestWorkspaceState)
     : null;
 }
 
@@ -291,10 +292,16 @@ export function saveBacktestWorkspace(
   database: BetterSqlite3.Database,
   state: BacktestWorkspaceState,
 ): void {
-  database
-    .prepare(
-      `INSERT INTO backtest_workspace(id, state_json) VALUES (1, ?)
-       ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json`,
-    )
-    .run(JSON.stringify(state));
+  const draft = alignChartSymbol(state);
+  database.transaction(() => {
+    assertWorkspace(draft, (id) => Boolean(
+      database.prepare("SELECT 1 FROM backtest_experiments WHERE id = ?").get(id),
+    ));
+    database
+      .prepare(
+        `INSERT INTO backtest_workspace(id, state_json) VALUES (1, ?)
+         ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json`,
+      )
+      .run(JSON.stringify(draft));
+  }).immediate();
 }
