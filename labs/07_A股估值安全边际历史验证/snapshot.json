@@ -1,0 +1,74 @@
+{
+  "study_date": "2026-12-15",
+  "market_end": "2026-09-24",
+  "currency": "CNY",
+  "strict_threshold_yuan": 50000000000,
+  "plan": "每年5、9、11月第5个开市日信号，第6个交易日建仓。9月主样本从2015年开始。",
+  "source_files": {
+    "bars": {
+      "url": "https://github.com/noblechang/a-share-data/releases/download/FREE_DATA_v0/a-share-raw-v0.tar",
+      "size": 927546368,
+      "sha256": "9e5d9d7386f695f5b255b4d44adb435aec410c5df4276f8db44be111deed0d35"
+    },
+    "financial": {
+      "url": "https://huggingface.co/datasets/joshuaxql/qlib_data/resolve/ee0fa6b2299cb5e927d2df491888c84f6c9c027a/cn_data.zip",
+      "size": 883089271,
+      "sha256": "50d6fbb35634eb858f0e665e4811cbcbdcaccfba1d1e0084e8b7227deae17757"
+    }
+  },
+  "normalized": {
+    "basic": {
+      "rows": 5556,
+      "companies": 5556
+    },
+    "sectors": {
+      "rows": 6635,
+      "companies": 5493
+    },
+    "schedule": {
+      "rows": 50,
+      "companies": null
+    },
+    "portal": {
+      "rows": 141164,
+      "companies": 513
+    },
+    "financial": {
+      "rows": 208584,
+      "companies": 513
+    }
+  },
+  "local_batches": {
+    "em": 1687,
+    "sina": 1560,
+    "macro": 608,
+    "dividend": 520,
+    "yields": 28,
+    "early": 32
+  },
+  "signal_count": 26,
+  "all_codes": 513,
+  "delayed_cap": 3,
+  "decisions": 5335,
+  "priced": 4426,
+  "positions": 9002,
+  "paired_prices": 5335,
+  "maximum_price_gap": 0.0,
+  "raw_vendor_gap": 91,
+  "dual_paths": 9002,
+  "chain_gap_above_one": 0,
+  "dividend_observations": 5672,
+  "dividend_verified": 5543,
+  "filing_verifications": 31,
+  "missing_macro": 33,
+  "economic_inputs": 1690,
+  "public_hashes": {
+    "features": "80167afea6ecc1f10b1218ec55823a482b4dbcc9cca7202054fde42904fa9952",
+    "horizons": "8d76a8c27ef7a5c076c471cd36cc14c2d2ddc81810be04a7c364501dd02acc80",
+    "economic": "146970af60df3a5d59b4ffb437ee65a2feb7084b1dbba0fe36e78f4c0a062a1f",
+    "coverage": "7a633b7ba8c23c27ddfe3f21e9b3ab836256d656f7a1c5780005342de2695ddf",
+    "beijing": "9d90230dd4ca67ba82906fa0a5af94070022f00ff61a91993e8e84b4c561ead4",
+    "yields": "1e0df00a572ed4710c837ed664a2e9dfc423e5ecdb64291d6ad4cbc9347fd163"
+  },
+  "source_index": "804d5ecaefbc08b85aa523d2d96b713be3c6815ed7ab65410cd58f313929c41a"
+}

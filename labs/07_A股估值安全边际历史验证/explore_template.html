@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Lab 07 · 安全边际历史验证</title>
+<style>
+:root{--ink:#142f39;--note:#536870;--green:#007569;--red:#a74a2d;--line:#dae4e5;--pale:#eff5f4;--blue:#466990}
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:var(--ink);font:14px/1.65 "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--ink);color:#fff;padding:25px 0 22px}
+main,.intro,footer{width:93%;max-width:1340px;margin:auto}h1,h2,p{margin:0}h1{font-size:27px;line-height:1.42;margin:4px 0}h2{font-size:17px;line-height:1.4}small,.muted{font-size:12px;color:var(--note)}
+header p{color:#bed4d6;font-size:13px}header small{color:#95d9c9;letter-spacing:.14em}
+.intro,.flex,.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+main{margin-top:18px}.head{margin-bottom:13px}.card{background:#fff;border-radius:13px;border:1px solid var(--line);padding:18px 20px;min-width:0}
+.toolbar{display:grid;grid-template-columns:1.5fr .85fr 1.05fr 1.1fr 1fr auto;gap:16px;align-items:end}
+input,select,button{font:inherit;color:inherit;min-width:0}select,button{border:1px solid #c7d8da;border-radius:7px;padding:7px 10px;background:white;cursor:pointer}
+button:hover{background:var(--pale)}select,input[type=range],label{width:100%;display:block}input[type=range]{accent-color:var(--green);margin:15px 0 8px}label{font-size:13px;color:var(--note)}label select{margin-top:5px;color:var(--ink)}#cutText{font-size:20px;color:var(--green)}button{font-size:13px}
+:focus-visible{outline:3px solid #ce9934;outline-offset:2px}.key{background:#eff7f4;border-radius:6px;text-align:center;color:var(--green);padding:4px 12px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:15px 0}
+.box b{font-size:28px;line-height:1.45;display:block;margin:3px 0}.box strong{font-size:13px}
+.good{color:var(--green)}.bad{color:var(--red)}
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
+#chart{width:100%;display:block}.chartText{font-family:"Segoe UI","Microsoft YaHei",sans-serif;font-size:13px;fill:var(--note)}
+.legend{font-size:12px;color:var(--note);display:flex;gap:14px;flex-wrap:wrap}.legend strong:before{content:"";display:inline-block;height:8px;width:16px;background:var(--green);margin-right:6px}.legend strong:first-child:before{background:#9eafbe}
+.notice{padding:11px 13px;border-radius:8px;font-size:13px;margin-top:12px;background:var(--pale)}.alert{background:#fff0de;color:#884521}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:13px}th,td{text-align:right;border-bottom:1px solid #e2eaeb;padding:9px 8px}th:first-child,td:first-child{text-align:left}
+thead th{color:var(--note);background:#f4f7f8;font-weight:500}tr:last-child td{border-bottom:0}.row td{color:var(--green);font-weight:600;background:#f0f8f5}#sector{margin-top:15px}.weight{display:flex;align-items:center;gap:9px;font-size:12.5px;margin:6px 0}.weight span:first-child{min-width:66px}.track{height:8px;background:#eef2f4;border-radius:4px;flex:1;overflow:hidden}.track i{display:block;background:var(--blue);height:100%}
+section{margin-top:14px}#detail{max-height:390px;overflow:auto}#detail th{position:sticky;top:0;z-index:1}#which{min-width:104px;width:auto}#years button{border:0;background:transparent;padding:1px 3px;color:var(--green);text-decoration:underline}#years tr.picked{background:#e8f5f1}
+#code{border:1px solid #c7d8da;padding:7px 10px;border-radius:7px;max-width:160px}footer{font-size:12px;color:var(--note);padding:18px 0 40px}
+.empty{padding:20px;text-align:center;color:var(--note)}.smallnum{color:var(--red);font-weight:600}
+@media(max-width:1030px){.toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.split{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:15px}}
+@media(max-width:620px){.toolbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.card{padding:12px}.box b{font-size:21px}.box small{display:block}.box strong{font-size:12px}.stats{gap:9px}.intro p{font-size:12px}h1{font-size:22px}.chartText{font-size:17px}#code{width:130px}}
+</style></head>
+<body>
+<header><div class="intro"><div><small>LAB 07　/　A 股价值投资</small><h1>安全边际与长期本金损失</h1><p>每年 9 月重选当时总市值超过 500 亿元的股票　·　税前含分红　·　观察至 2026-09-24</p></div><div id="window"></div></div></header>
+<main>
+<div class="card toolbar">
+<label><span class="flex">最低安全边际 <b id="cutText">30%</b></span><input id="cut" type="range" aria-label="最低安全边际" min="-30" max="60" step="5" value="30"></label>
+<label>持有期限<select id="h"><option value="3">3 年</option><option value="5">5 年</option></select></label>
+<label>适用公司<select id="scope"><option>常态公司</option><option>不含银行</option><option>不含金融</option><option>双源严检</option><option>含盈利修复</option></select></label>
+<label>估值版本<select id="model"><option value="margin">原中性模型</option><option value="高折现率">股权成本 +1 点</option><option value="低折现率">股权成本 −1 点</option><option value="固定10%">统一要求 10%</option><option value="无短期外部">关闭外部变化</option></select></label>
+<label>入场年份<select id="yearsMode"><option>全部年份</option><option>共同年份</option><option>互不重叠</option></select></label>
+<button id="reset">还原</button>
+</div>
+<div id="stats" aria-live="polite" class="stats"></div>
+<div class="split">
+<div class="card"><div class="head"><h2>按入场年份看年化收益</h2><div class="legend"><strong>同范围全体</strong><strong>边际达标</strong></div></div>
+<div id="chart"></div><p class="muted">空仓不纳入有持仓年份的均值。空仓年按零收益计入现金情景。图中每个年份单独建仓，不能串联复利。</p><div class="notice" id="message"></div></div>
+<div class="card"><div class="head"><h2>相同年份的对照</h2><span class="muted" id="paired"></span></div><div class="scroll" id="compare"></div><div id="sector"></div><p class="muted">同行配权按入选组合各行业家数分配权重。低 PB 按市净率从小到大选取相同数量，同行低 PB 还要求逐行业家数相同。行业占比先在每个批次计算，再跨年份平均。</p></div>
+</div>
+<section class="card"><div class="head"><h2>逐年持仓与风险</h2><span class="muted">点击年份查看入选公司。少于 5 家时单独提示。</span></div><div class="scroll" id="years"></div></section>
+<section class="card"><div class="head"><h2 id="title">公司明细</h2><div class="flex"><select id="which" aria-label="查看入场年份"></select><input id="code" type="search" placeholder="代码、简称或行业" aria-label="搜索证券代码、历史简称或行业"></div></div><div id="detail"></div><p id="foot" class="muted"></p></section>
+</main>
+<footer>安全边际 = 1 − 信号日收盘价 / 模型价值。各批次等额投入，批次内等权持有。期末亏损按财富低于初始本金判断。严重持续亏损要求期末损失至少 30%，最近 12 个按月观察日均未回本，不能直接视为永久损失。退市后回收未定按零回收压力计算。更多回收及修复口径见研究结论。仅限研究，全部数据在本机计算。</footer>
+<script>
+"use strict";
+const packed=/*POSITIONS*/[];
+const records=packed.length?packed[1].map(a=>Object.fromEntries(packed[0].map((key,i)=>[key,a[i]]))):[];
+const el=id=>document.getElementById(id);
+const safe=s=>String(s??"").replace(/[&<>"']/g,k=>({"<":"&lt;",">":"&gt;",'"':"&quot;","&":"&amp;","'":"&#39;"}[k]));
+const pct=(a,d=2)=>Number.isFinite(a)?(100*a).toFixed(d)+"%":"—";
+const pp=a=>Number.isFinite(a)?(a>0?"+":"")+(a*100).toFixed(2)+" 个百分点":"—";
+const avg=a=>a.length?a.reduce((v,y)=>v+y,0)/a.length:null;
+const rate=(t,h)=>t**(1/h)-1;
+const summary=rows=>({n:rows.length,total:rows.length?avg(rows.map(s=>s.terminal))-1:null,annual:rows.length?rate(avg(rows.map(s=>s.terminal)),rows[0].years):null,loss:avg(rows.map(s=>+(s.terminal<1))),risk:avg(rows.map(s=>+(s.terminal<=.7&&s.peak12<1))),dd:avg(rows.map(s=>+(s.drawdown<=-.5))),bank:avg(rows.map(s=>+s.bank))});
+function industryWeights(rows,hold){
+ const by=new Map();
+ for(const row of rows){if(!by.has(row.sector))by.set(row.sector,[]);by.get(row.sector).push(row)}
+ const parts=hold.map(x=>by.get(x.sector));
+ if(!hold.length)return null;
+ const wealth=avg(parts.map(g=>avg(g.map(x=>x.terminal))));
+ return {total:wealth-1,annual:rate(wealth,hold[0].years),loss:avg(parts.map(g=>summary(g).loss)),risk:avg(parts.map(g=>summary(g).risk))};
+}
+function filtered(row,h,scope,ym){
+ if(row.years!==h||(ym===1&&row.year>2021)||(ym===2&&(row.year-2015)%h!==0))return false;
+ if(scope===4)return true;
+ if(row.status!=="常态")return false;
+ return !(scope===1&&row.model==="银行"||scope===2&&["银行","非银"].includes(row.model)||scope===3&&!row.strict);
+}
+function analyse(h,threshold,scope,model,ym){
+ const arr=records.filter(x=>filtered(x,h,scope,ym));
+ const groups=[...new Set(arr.map(x=>x.year))].sort().map(year=>{
+    const all=arr.filter(x=>x.year===year), chosen=all.filter(x=>Number.isFinite(x[model])&&x[model]>=threshold);
+    const ranked=[...all].sort((x,y)=>x.pb-y.pb||x.code.localeCompare(y.code));
+    const pb=ranked.slice(0,chosen.length), quotas=new Map();
+    for(const stock of chosen)quotas.set(stock.sector,(quotas.get(stock.sector)||0)+1);
+    const aligned=ranked.filter(stock=>{
+       const left=quotas.get(stock.sector)||0;
+       if(!left)return false;
+       quotas.set(stock.sector,left-1);return true;
+    });
+    const matches=new Set(aligned.map(x=>x.code));
+    return {year,chosen,selected:summary(chosen),base:summary(all),industry:industryWeights(all,chosen),cheap:summary(pb),same:summary(aligned),matches};
+ });
+ const used=groups.filter(x=>x.selected.n>0);
+ const stat=label=>Object.fromEntries(["annual","total","loss","risk","bank","dd"].map(k=>[k,avg(used.map(x=>x[label][k]).filter(Number.isFinite))]));
+ const all=used.flatMap(x=>x.chosen);
+ return {groups,used,all,stats:{selected:stat("selected"),base:stat("base"),industry:stat("industry"),cheap:stat("cheap"),same:stat("same")}};
+}
+const table=(heads,lines)=>'<table><thead><tr>'+heads.map(t=>'<th>'+safe(t)+'</th>').join("")+'</tr></thead><tbody>'+lines.join("")+'</tbody></table>';
+const line=(items,cls="")=>'<tr class="'+cls+'">'+items.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
+const box=(title,value,detail,cls="")=>'<div class="card box"><strong>'+title+'</strong><b class="'+cls+'">'+value+'</b><small>'+detail+'</small></div>';
+function graph(groups){
+ const top=Math.max(.08,...groups.flatMap(y=>[y.selected.annual||0,y.base.annual])),low=Math.min(-.02,...groups.flatMap(y=>[y.selected.annual||0,y.base.annual]));
+ const start=Math.floor(low*100)/100,range=Math.ceil((top-start)*100/4)/100;
+ const H=230, W=635,step=W/groups.length;
+ const y=x=>32+H-(x-start)*H/range/4;
+ const label=(x,z,s,anchor="middle")=>'<text class="chartText" x="'+x+'" y="'+z+'" text-anchor="'+anchor+'">'+safe(s)+'</text>';
+ let html='<svg viewBox="0 0 726 305" width="100%" role="img" aria-label="按年度分组的含息年化收益柱形图">';
+ for(let i=0;i<5;i++){
+    let v=start+range*i;
+    html+='<line x1="63" x2="707" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#dce6e5"/>'+label(55,y(v)+4,pct(v,0),"end");
+ }
+ html+='<line x1="63" x2="707" y1="'+y(0)+'" y2="'+y(0)+'" stroke="#67888a"/>';
+ groups.forEach((row,i)=>{
+    const center=68+(i+.5)*step;
+    html+=label(center,289,row.year);
+    for(const [j,v] of [row.base.annual,row.selected.annual].entries()){
+       if(v==null){html+=label(center+step*.17,y(0)-7,"空");continue;}
+       const color=j?"#007569":"#9eafbe";
+       html+='<rect x="'+(center+(j-.95)*step*.32)+'" y="'+Math.min(y(0),y(v))+'" height="'+Math.max(1,Math.abs(y(0)-y(v)))+'" width="'+step*.28+'" fill="'+color+'" rx="2"><title>'+row.year+' · '+(j?'入选':'基准')+' '+pct(v)+'</title></rect>';
+    }
+ });
+ return html+'</svg>';
+}
+let current=null;
+function refresh(){
+ const model=el("model").value,cut=Number(el("cut").value),h=Number(el("h").value),ym=el("yearsMode").selectedIndex;
+ const result=analyse(h,cut/100,el("scope").selectedIndex,model,ym);
+ current=result;
+ el("cutText").textContent=cut+"%";
+ const {groups,used,all,stats}=result;
+ const s=stats.selected,b=stats.base, n=used.length;
+ el("window").textContent="入场年份 "+groups.map(r=>r.year).join(" / ");
+ const gap=k=>n?"比同范围全体 "+pp(s[k]-b[k]):"没有达到门槛的年份";
+ el("stats").innerHTML=box("平均年化含息收益",pct(s.annual),gap("annual"),n&&s.annual>b.annual?"good":"")+
+    box("期末亏损率",pct(s.loss,1),gap("loss"))+box("严重持续亏损率",pct(s.risk,1),gap("risk"))+
+    box("入选持仓",all.length+" 笔",new Set(all.map(x=>x.code)).size+" 家公司，"+n+" / "+groups.length+" 个年份");
+ el("chart").innerHTML=graph(groups);
+ el("paired").textContent="有持仓的 "+n+" 个年份";
+ el("compare").innerHTML=table(["对照","累计","年化","期末亏损","严重持续"],[["selected","达标组合"],["base","同范围全体"],["industry","同行配权"],["cheap","等量低 PB"],["same","同行低 PB"]].map(([k,t])=>line([t,pct(stats[k].total),pct(stats[k].annual),pct(stats[k].loss,1),pct(stats[k].risk,1)],k==="selected"?"row":"")));
+ const counts={};
+ for(const f of used)for(const stock of f.chosen)counts[stock.sector]=(counts[stock.sector]||0)+1/(n*f.selected.n);
+ el("sector").innerHTML='<div class="head"><b>入选行业比重</b><small>前五个</small></div>'+
+    Object.entries(counts).sort((x,y)=>y[1]-x[1]).slice(0,5).map(([k,v])=>'<div class="weight"><span>'+safe(k)+'</span><div class="track"><i style="width:'+100*v+'%"></i></div><span>'+pct(v,1)+'</span></div>').join("");
+ const overlap=used.reduce((count,z)=>count+z.chosen.filter(x=>z.matches.has(x.code)).length,0);
+ const small=used.filter(z=>z.selected.n<5).length;
+ const win=used.filter(z=>z.selected.annual-z.base.annual>1e-12).length;
+ const cash=avg(groups.map(z=>z.selected.annual||0));
+ el("message").className="notice "+(small||!n||s.bank>.5?"alert":"");
+ el("message").textContent=n?'在 '+n+' 个有持仓年份中，'+win+' 次跑赢全体，'+small+' 次不足 5 家。与同行低 PB 重合 '+overlap+' / '+all.length+' 笔。银行平均占比 '+pct(s.bank,1)+'。若空仓年按零收益，平均年化为 '+pct(cash)+'。':"没有符合条件的公司，空仓年份按零收益现金处理。";
+ el("years").innerHTML=table(["入场年","家数","达标年化","全体年化","同行配权","同数低 PB","同行低 PB","期末亏损","严重持续","银行占比"],groups.map(z=>line([
+    '<button data-y="'+z.year+'">'+z.year+'</button>', '<span class="'+(z.selected.n<5?"smallnum":"")+'">'+z.selected.n+'</span>',
+    pct(z.selected.annual),pct(z.base.annual),pct(z.industry?.annual),pct(z.cheap.annual),pct(z.same.annual),pct(z.selected.loss,1),pct(z.selected.risk,1),pct(z.selected.bank,1)])));
+ const last=Number(el("which").value);
+ el("which").innerHTML=groups.map(z=>'<option value="'+z.year+'">'+z.year+' 年</option>').join("");
+ if(groups.some(z=>z.year===last))el("which").value=String(last);
+ else if(groups.length)el("which").value=String((used.at(-1)||groups.at(-1)).year);
+ document.querySelectorAll("#years button").forEach(btn=>btn.onclick=()=>{
+    el("which").value=btn.dataset.y;el("code").value="";show();
+    el("title").scrollIntoView({block:"center",behavior:"smooth"});
+ });
+ show();
+}
+function show(){
+ const year=Number(el("which").value),key=el("code").value.toUpperCase().trim(),f=el("model").value;
+ const batch=current.groups.find(z=>z.year===year);
+ const rows=(batch?.chosen||[]).filter(r=>[r.code,r.prior_label,r.sector,r.model].join(" ").toUpperCase().includes(key)).sort((a,b)=>b[f]-a[f]);
+ document.querySelectorAll("#years button").forEach(b=>b.closest("tr").classList.toggle("picked",Number(b.dataset.y)===year));
+ el("title").textContent=year+" 年入选公司 · "+rows.length+" 家";
+ el("detail").innerHTML=rows.length?table(["证券代码","历史简称","入场行业","安全边际","含息累计","最大回撤","严重持续","同行低 PB 也入选","路径提示"],
+    rows.map(r=>line([safe(r.code),safe(r.prior_label||"—"),safe(r.sector),pct(r[f],1),pct(r.terminal-1,1),pct(r.drawdown,1),
+     r.terminal<=.7&&r.peak12<1?"是":"否",batch.matches.has(r.code)?"是":"否",r.unknown?"回收未定":r.exchanged?"换股":r.status==="修复"?"修复假设":"—"]))):'<div class="empty">该年度没有匹配记录。</div>';
+ el("foot").textContent="简称取自入场前的证监会月表，可能有更名时差。行业按历史有效期匹配。页面只含可估值公司，搜索仅筛选本表。完整市值池见附表。";
+}
+function start(){
+ for(const id of ["cut","scope","h","model","yearsMode"])el(id).addEventListener("input",refresh);
+ el("which").onchange=show;el("code").oninput=show;
+ el("reset").onclick=()=>{for(const id of ["scope","h","model","yearsMode"])el(id).selectedIndex=0;
+    el("cut").value=30;el("code").value="";el("which").value="";refresh()};
+ refresh();
+}
+if(records.length)start();
+</script></body></html>

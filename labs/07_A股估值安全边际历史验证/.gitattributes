@@ -1,0 +1,8 @@
+# 生成器统一写入 LF，Windows 上导出复算材料时也保持相同字节。
+*.md text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.ipynb text eol=lf
+*.tsv text eol=lf
+*.json.gz binary
+*.png binary
