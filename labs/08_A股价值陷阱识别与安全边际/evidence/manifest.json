@@ -1,0 +1,34 @@
+{
+  "study_date": "2026-12-15",
+  "close": "2026-09-24",
+  "origin": "a6b72ecf7bc1d319b828a6edb1aa80a418917186",
+  "previous": {
+    "features": "80167afea6ecc1f10b1218ec55823a482b4dbcc9cca7202054fde42904fa9952",
+    "horizons": "8d76a8c27ef7a5c076c471cd36cc14c2d2ddc81810be04a7c364501dd02acc80",
+    "economic": "146970af60df3a5d59b4ffb437ee65a2feb7084b1dbba0fe36e78f4c0a062a1f"
+  },
+  "material": {
+    "metrics.json.gz": "910b2380212e89972a6bab959519e6f20085a492df2321fa2f8b1e60ae90d88b",
+    "relaxed.json.gz": "92f9bb4400b21af69cb3608c623893653cd42bcca1bf2064af35fe929b7a7ddf",
+    "property.tsv": "11456ca9b024a8c4837af8f60904d1308f577a76267779130491e6bbb7fb8d87",
+    "banks.tsv": "c1cc0927291f6702d020571613aaddf756848f75d0e3f25c367775c67c5746db",
+    "audit.tsv": "504d0dd0574011a8cb9d74d91293f6f376a37a00ddf4543c4472def75366a00c",
+    "bank_review.tsv": "03218c861bebbf0018a7dd06ad1d84a75bab9dbfff7409552564d52b68597c87",
+    "bank_supplemental_checks.tsv": "a947b91c87228010fcf177fc1391a3f2d9919824ffbe9ca0d1a52e5bcfec3330",
+    "supplements.tsv": "d15b7e31dfe1593f93fa4c4fd72f04aff36b49342f7b90495110bc28254b3e55",
+    "0-研究设计.md": "a79ea5428d93d25938c8969b74af44bc7e07a7da31d31fa62d0681e24ebcaef8",
+    "1b-地产漏判诊断.md": "7614e8868d3dc443ecec9d03b7fc8ce2ed61b4709875eba5e85a1a22b9604bc5"
+  },
+  "decisions": 4085,
+  "dates": 26,
+  "codes": 455,
+  "bank_periods": 313,
+  "bank_verified": 937,
+  "strict_above_yuan": 50000000000,
+  "primary_month": 9,
+  "cuts": [
+    20,
+    30
+  ],
+  "risk_count": 2
+}

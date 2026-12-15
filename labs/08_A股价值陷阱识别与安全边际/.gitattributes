@@ -1,0 +1,7 @@
+*.md text eol=lf
+*.ipynb text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.tsv text eol=lf
+*.json.gz binary
+*.png binary

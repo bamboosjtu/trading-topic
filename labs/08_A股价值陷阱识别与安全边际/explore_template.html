@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>价值陷阱实验台 · Lab 08</title>
+<style>
+*{box-sizing:border-box}
+:root{--c:#153642;--mute:#526e78;--a:#067967;--bg:#eef4f3;--line:#dbe6e5;--red:#b34628;--blue:#416793;--soft:#f4f8f8}
+body{margin:0;background:var(--bg);font:14px/1.55 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;color:var(--c);font-variant-numeric:tabular-nums}
+header{background:#112f3a;color:white}
+main,footer,.intro{width:min(94%,1320px);margin:auto}
+.intro{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:26px 0 28px}
+.kicker{color:#9de2d7;font-size:12px;letter-spacing:2px}
+h1,h2,p{margin:0}h1{font-size:29px;line-height:1.6;letter-spacing:.5px}h2{font-size:17px;line-height:1.5}
+.intro p,.headnote{font-size:13px;color:#c6dde2}.headnote{text-align:right;line-height:1.9}
+main{padding:17px 0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+section,.box,.panel{background:#fff;padding:18px 20px;border:1px solid var(--line);border-radius:13px;min-width:0}
+.filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;gap:12px;align-items:end}
+label,small,.note{color:var(--mute);font-size:12.5px}
+label{min-width:0}
+button,select,input{font:inherit;color:inherit;border:1px solid #c7d8da;border-radius:7px;padding:8px 9px;background:white;min-width:0}
+select,button{cursor:pointer}
+button:hover{background:var(--bg)}select{display:block;font-size:14px;width:100%;color:var(--c);margin-top:4px;height:38px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #48baab;outline-offset:2px}
+#reset{height:38px;border-color:var(--a);color:var(--a);white-space:nowrap}
+.flex,.cap,.checks{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cap{justify-content:space-between;margin-bottom:13px}.checks{margin-top:13px;gap:8px 16px}
+.checks label{display:inline-flex;align-items:center;font-size:13px;color:var(--c);cursor:pointer;gap:5px}
+input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--a)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.box{display:grid;gap:4px}.box strong{font-size:13px}.box b{font-size:25px;letter-spacing:-.4px}
+.plus{color:var(--a)}.minus{color:var(--red)}
+.duo{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:14px}
+.overflow,#records{overflow:auto;scrollbar-width:thin}
+table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right;font-size:13px}
+td,th{padding:9px 8px;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--mute);background:#f1f6f6}
+td:first-child,th:first-child{text-align:left}
+tr.held td{background:#e7f5ef;font-weight:700;color:#075d51}
+tr:last-child td{border:0}
+#compare td,#compare th{padding:10px 7px}
+.note{margin:9px 0 0;line-height:1.7}.banner{font-size:13px;border-radius:8px;padding:9px 12px;margin-top:10px;background:#e8f5f2;color:#075e52}
+.banner.warn{background:#fff0e1;color:#984119}
+#years{display:grid;gap:4px}.axis,.barrow{display:grid;grid-template-columns:51px 1fr 87px;gap:10px;align-items:center}
+.axis{font-size:11.5px;color:var(--mute);margin-bottom:4px}.barrow{font-size:12.5px;padding:2px 0;width:100%;border:none;background:none;text-align:left}
+.barrow span:last-child,.axis span:last-child{text-align:right}.barrow.active{background:#eaf5f1}
+.tracks{display:flex;gap:3px;flex-direction:column;background:var(--soft);padding:2px 0}
+.tracks i{display:block;height:7px}.pre{background:#98afbd}.post{background:#057b69}
+.legend i{display:inline-block;width:14px;height:8px;margin:0 4px 1px 10px}
+#records{max-height:540px}#records th{position:sticky;top:0;z-index:1}
+#records td:nth-child(2),#records td:nth-child(3),#records td:last-child{text-align:left}
+#records td:last-child{white-space:normal;min-width:210px;max-width:320px}
+#records .issuer{font-weight:600;line-height:1.45}#records small{display:block;font-size:11px;font-weight:400}
+.pickrow{display:grid;grid-template-columns:140px 158px minmax(155px,1fr);gap:10px;margin:4px 0 12px}
+.pickrow select,.pickrow input{width:100%;margin:0;height:38px}
+.none{padding:20px 4px;color:var(--mute)}.chips{display:inline-flex;gap:3px}.chips span{display:inline-block;border-radius:4px;text-align:center;width:21px;font-size:12px;line-height:23px;background:#edf3f3;color:#65818a}
+.chips .on{background:#f7dcd1;color:#8c3b20;font-weight:700}.chips .off{opacity:.48;text-decoration:line-through}
+details{color:var(--mute);font-size:13px}details p{margin-top:8px}summary{color:var(--c);cursor:pointer;font-weight:600}
+footer{padding:2px 0 30px;color:var(--mute);font-size:12px}
+@media(max-width:1080px){.filters{grid-template-columns:repeat(4,minmax(0,1fr))}.duo{grid-template-columns:minmax(0,1fr)}.box b{font-size:22px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.intro{display:block;padding:19px 0}.headnote{margin-top:7px;text-align:left}.headnote br{display:none}h1{font-size:23px}section,.panel,.box{padding:13px}.box b{font-size:18px}.box strong{font-size:12px}.filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stats,.checks{gap:9px}h2{font-size:16px}.pickrow{grid-template-columns:1fr 1fr}.pickrow input{grid-column:span 2}.axis,.barrow{grid-template-columns:40px 1fr 71px;gap:7px}small,.note{font-size:12px}.headnote{font-size:12px}.box{padding:12px 10px}}
+dialog{width:min(92%,820px);max-height:90vh;color:var(--c);border:0;padding:21px;background:#f4f8f8;border-radius:16px;box-shadow:0 14px 62px #0b2f3a29}
+dialog::backdrop{background:#14354087}.mini{padding:0;color:#0a6a5e;font-weight:700;border:0;text-decoration:underline;text-underline-offset:3px;text-align:left;background:none}
+dialog h3{font-size:15px;margin:0 0 10px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:12px 0}
+.tiles article{background:white;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13px;min-width:0}
+.item{display:flex;justify-content:space-between;gap:8px;margin:4px 0;align-items:baseline}.item span{color:var(--mute)}.item b{flex-shrink:0}
+@media(max-width:640px){
+dialog{padding:15px}.tiles{grid-template-columns:minmax(0,1fr)}
+#compare table{font-size:11.5px}#compare td,#compare th{padding:9px 3px}
+#records thead{display:none}#records table,#records tbody{display:block}#records{max-height:690px}
+#records tr{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;border-top:1px solid var(--line);padding:11px 0}
+#records td,#records td:first-child,#records td:last-child{display:flex;white-space:normal;max-width:100%;min-width:0;flex-wrap:wrap;text-align:left;flex-direction:column;gap:2px;padding:5px 1px;border:0;font-size:13px}
+#records td:before{content:attr(data-label);font-size:11px;color:var(--mute)}
+#records td:nth-child(2){grid-row:1;grid-column:1}#records td:nth-child(1){grid-row:1;grid-column:2}#records td:nth-child(2) small{display:inline}
+#records td:last-child{grid-column:span 2}#records .chips span{width:20px}
+}
+@media(max-width:425px){#compare td:nth-child(3),#compare th:nth-child(3){display:none}}
+@media(max-width:355px){#compare td,#compare th{font-size:11px;padding:8px 1px}}
+</style></head>
+<body>
+<header><div class="intro">
+<div><div class="kicker">LAB 08　 /　 A 股历史检验</div><h1>价值陷阱筛选，少亏了多少？</h1>
+<p>按当时总市值严格超过 500 亿元的常态公司选股　·　税前分红再投资</p></div>
+<div class="headnote">收益观察至 2026-09-24　<br>各入场年等权 · 离线计算</div></div></header>
+<main>
+<section>
+<div class="filters">
+<label>最低安全边际<select id="cut"><option value="20">20%</option><option value="30">30%</option></select></label>
+<label>持有期限<select id="h"><option value="3">3 年</option><option value="5">5 年</option></select></label>
+<label>入场月份<select id="month"><option value="9">9 月</option><option value="5">5 月</option><option value="11">11 月</option></select></label>
+<label>剔除条件<select id="level"><option value="2">至少两类</option><option value="1">至少一类</option><option value="3">至少三类</option><option value="4">四类全部</option></select></label>
+<label>重亏损失线<select id="severity"><option value="30">30%</option><option value="20">20%</option><option value="50">50%</option></select></label>
+<label>连续未回本<select id="span"><option value="12">12 个月</option><option value="24">24 个月</option></select></label>
+<button id="reset">还原</button></div>
+<div class="checks"><small>计入警报</small>
+<label><input type="checkbox" value="1" checked>A 资产质量</label>
+<label><input type="checkbox" value="2" checked>E 盈利中枢</label>
+<label><input type="checkbox" value="4" checked>D 债务风险</label>
+<label><input type="checkbox" value="8" checked>I 行业供需</label>
+<small id="scope"></small></div>
+</section>
+<div id="stats" class="stats" aria-live="polite"></div>
+<div class="duo">
+<section><div class="cap"><h2>同一时点的策略对照</h2><small id="interval"></small></div>
+<div class="overflow" id="compare"></div>
+<p class="note">同行低 PB 与筛后持仓逐年匹配行业和家数。同筛低 PB 先排除相同预警的公司，再按市净率从低到高选。风险率按入场年等权，空仓资金收益和风险均为零。</p>
+<div class="banner" id="overlap"></div>
+</section>
+<section><div class="cap"><h2>每年投资后，重亏率怎样变？</h2><small class="legend"><i class="pre"></i>筛前<i class="post"></i>筛后</small></div>
+<div id="years"></div><div class="banner" id="warning"></div>
+<p class="note">条长代表重亏率。右侧是重亏笔数。点击年份可查看该年公司。每年独立开仓，不把批次年化串联为一条净值曲线。</p>
+</section></div>
+<section><div class="cap"><h2>持仓与漏判清单</h2><small>点公司名看入场指标</small><small id="count"></small></div>
+<div class="pickrow">
+<select id="yr" aria-label="筛选年份"><option value="all">全部年份</option></select>
+<select id="kind" aria-label="清单类别"><option value="severe">原候选重亏</option><option value="miss">漏判的重亏</option><option value="gone">剔除后盈利</option><option value="reject">全部剔除</option><option value="keep">筛后入选</option><option value="base">原始候选</option><option value="cheap">同行低 PB</option><option value="clean">同筛低 PB</option></select>
+<input type="search" id="search" placeholder="输入历史简称、代码或行业" aria-label="搜索公司和行业"></div>
+<div id="records"></div>
+<p class="note">A、E、D、I 分别代表四类预警。橙色为已触发，横线表示未纳入本次筛选，问号表示该项无法判断。到期后回本按首次可卖出日计算。点击公司名可看当时财务比率、披露日期和行业数据。清单筛选只影响下表。</p>
+</section>
+<section><details><summary>如何读这次检验</summary>
+<p>安全边际为 1 减去信号日未复权价格除以模型中性价值。每年在所选月份的第 5 个交易日收盘形成信号，第 6 个交易日收盘买入。只纳入完整持有期。主规则同时触发至少两类才剔除，保留组等额再分配。</p>
+<p>重亏要求到期损失达到所选门槛且最近连续按月观察均未回本。有限持有期无法证明永久损失，未见回本包含随访不足。各卡片和对照表按年平均，笔数直接累加。资产负债表项目、扣非回报、行业变化均只用入场前已有的资料。</p>
+<p>若保留组集中在一家公司，个别损失会显著放大该年的比率。多个年份和相邻门槛可能持有同一证券。改变选项属于事后探索，不能作为未来保证。具体指标、原始公告、回收假设及更长随访见同目录说明与检验表。</p>
+</details></section>
+</main><footer>本地研究实验　·　页面只载入与两档门槛相关行业的派生记录，无需联网。数据截至研究快照，不提供交易信号。</footer>
+<dialog id="company" aria-labelledby="companyTitle"><div class="cap"><h2 id="companyTitle">信号明细</h2><form method="dialog"><button>关闭</button></form></div><div id="inside"></div></dialog>
+<script>
+"use strict";
+const packet=/*DATA*/null;
+const routes=/*ROUTES*/{};
+const unpack=t=>t.data.map(v=>Object.fromEntries(t.columns.map((key,i)=>[key,v[i]])));
+const inputs=packet?unpack(packet[0]):[];
+const rows=packet?unpack(packet[1]).map(r=>({...inputs[r.key],...r})):[];
+const el=id=>document.getElementById(id),checks=[...document.querySelectorAll(".checks input")];
+const safe=x=>String(x??"").replace(/[<>&"']/g,s=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;"}[s]));
+const pct=(v,n=2)=>Number.isFinite(v)?(v*100).toFixed(n)+"%":"—";
+const delta=x=>(x>1e-10?"+":"")+(100*x).toFixed(2)+" 个百分点";
+const avg=a=>a.length?a.reduce((v,x)=>v+x,0)/a.length:0;
+const bits=x=>[1,2,4,8].filter(z=>x&z).length;
+const letters="AEDI";
+function selectPB(candidates,selected){
+ const left=new Map();
+ for(const r of selected)left.set(r.sector,(left.get(r.sector)||0)+1);
+ return [...candidates].sort((a,b)=>a.pb-b.pb||a.code.localeCompare(b.code)).filter(r=>{
+    let n=left.get(r.sector)||0;
+    if(n<1)return false;
+    left.set(r.sector,n-1);return true;
+ });
+}
+function stats(g,h){
+ const total=avg(g.map(x=>x.terminal-1)), hit=g.filter(x=>x.event).length;
+ return {n:g.length,total,annual:(1+total)**(1/h)-1,hit,risk:g.length?hit/g.length:0,
+     loss:avg(g.map(x=>+(x.terminal<1))),damage:avg(g.map(x=>Math.max(1-x.terminal,0))),
+     overlap:g.filter(r=>r.pass&&r.base).length};
+}
+function analyse(cut,h,m,level,mask=15,threshold=30,duration=12){
+ const universe=rows.filter(x=>x.years===h&&x.month===m).map(r=>{
+   const score=bits(r.flags&mask);
+   return {...r,score,base:r.margin>=cut/100,pass:score<level,
+     event:r.terminal<=(100-threshold)/100&&r["peak"+duration]<1};
+ });
+ const yrs=[...new Set(universe.map(r=>r.year))].sort((a,b)=>a-b);
+ const years=yrs.map(y=>{
+    const all=universe.filter(r=>r.year===y);
+    const base=all.filter(r=>r.base);
+    const keep=base.filter(r=>r.pass);
+    const before=selectPB(all,base),cheap=selectPB(all,keep),clean=selectPB(all.filter(r=>r.pass),keep);
+    if(cheap.length!==keep.length||clean.length!==keep.length)throw new Error("行业家数不齐");
+    const removed=base.filter(r=>!r.pass),entries={base,keep,before,cheap,clean};
+    const summary=Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,stats(v,h)]));
+    return {year:y,entries,removed,summary};
+ });
+ const aggregate=rule=>{
+    let v=years.map(y=>y.summary[rule]);
+    return Object.fromEntries(["n","total","annual","hit","risk","loss","damage","overlap"].map(k=>{
+        let z=v.map(v=>v[k]);
+        return [k,["n","hit","overlap"].includes(k)?z.reduce((a,b)=>a+b,0):avg(z)];
+    }));
+ };
+ const result=Object.fromEntries(["base","keep","before","cheap","clean"].map(k=>[k,aggregate(k)]));
+ const removed=years.flatMap(x=>x.removed);
+ return {years,result,removed,mask,cut,h,m,threshold,duration,level};
+}
+const line=(cells,css="")=>'<tr class="'+css+'">'+cells.map(c=>'<td>'+c+'</td>').join("")+"</tr>";
+const table=(cols,lines)=>'<table><thead><tr>'+cols.map(c=>'<th>'+safe(c)+'</th>').join("")+"</tr></thead><tbody>"+lines.join("")+"</tbody></table>";
+const card=(title,value,hint,cls="")=>'<div class="box"><strong>'+title+'</strong><b class="'+cls+'">'+value+'</b><small>'+hint+'</small></div>';
+let current;
+function update(){
+ const [cut,h,m,level,threshold,duration]=["cut","h","month","level","severity","span"].map(id=>Number(el(id).value));
+ const mask=checks.reduce((v,c)=>v+(c.checked?Number(c.value):0),0);
+ current=analyse(cut,h,m,level,mask,threshold,duration);
+ const {years,result,removed}=current,{base:o,keep:k,cheap:p,clean:s}=result;
+ el("scope").textContent=bits(mask)<level?"启用的维度不足，当前不会剔除公司。":"四类中启用 "+bits(mask)+" 类，不按警报明细重复计分。";
+ const missed=removed.filter(x=>x.terminal>1).length,avoided=o.hit-k.hit;
+ el("stats").innerHTML=card("严重持续亏损率",pct(k.risk),"原 "+pct(o.risk)+"　"+delta(k.risk-o.risk),k.risk<o.risk?"plus":k.risk>o.risk?"minus":"")+
+   card("年化含息收益",pct(k.annual),"原 "+pct(o.annual)+"　"+delta(k.annual-o.annual),k.annual<o.annual?"minus":"plus")+
+   card("避开的重亏",avoided+" / "+o.hit+" 笔",o.hit?"还有 "+k.hit+" 笔漏判":"原样本无重亏，无法检验识别率")+
+   card("筛后保留",k.n+" / "+o.n+" 笔","剔除 "+removed.length+" 笔，其中 "+missed+" 笔后来盈利");
+ el("interval").textContent=years[0].year+"–"+years.at(-1).year+" 年入场";
+ el("compare").innerHTML=table(["策略","持仓","累计","年化","期末亏损","重亏率"],[["base","筛前"],["keep","筛后"],["before","原配额低 PB"],["cheap","同行低 PB"],["clean","同筛低 PB"]].map(([name,title])=>{
+    const s=result[name];
+    return line([title,s.n,pct(s.total),pct(s.annual),pct(s.loss),pct(s.risk)],name==="keep"?"held":"");
+ }));
+ el("overlap").textContent="与筛后组合重合的持仓，同行低 PB 有 "+p.overlap+" 笔，同筛低 PB 有 "+s.overlap+" 笔。每 100 元本金，筛前亏损缺口 "+(100*o.damage).toFixed(2)+" 元，筛后 "+(100*k.damage).toFixed(2)+" 元。";
+ const max=Math.max(.05,...years.flatMap(y=>[y.summary.base.risk,y.summary.keep.risk]));
+ el("years").innerHTML='<div class="axis"><span>入场年</span><span>0 至 '+pct(max,1)+'</span><span>重亏笔数</span></div>'+years.map(row=>{
+    let a=row.summary.base,b=row.summary.keep;
+    return '<button class="barrow" data-year="'+row.year+'" title="'+row.year+' 年入场，重亏率 '+pct(a.risk)+' → '+pct(b.risk)+'，保留 '+b.n+' 家"><span>'+row.year+'</span><span class="tracks"><i class="pre" style="width:'+a.risk/max*100+'%"></i><i class="post" style="width:'+b.risk/max*100+'%"></i></span><span>'+a.hit+' → '+b.hit+'</span></button>';
+ }).join("");
+ const tiny=years.filter(y=>y.summary.keep.n>0&&y.summary.keep.n<5).length,flat=years.filter(y=>!y.summary.keep.n).length;
+ el("warning").className="banner "+(tiny||flat?"warn":"");
+ el("warning").textContent="筛后有 "+tiny+" 年持股不足 5 家，"+flat+" 年空仓。直接按持仓笔数统计，重亏比例为 "+pct(k.n?k.hit/k.n:null)+"，与按年等权分母不同。";
+ const prev=el("yr").value;
+ el("yr").innerHTML='<option value="all">全部年份</option>'+years.map(y=>'<option value="'+y.year+'">'+y.year+" 年</option>").join("");
+ if(years.some(r=>String(r.year)===prev))el("yr").value=prev;
+ document.querySelectorAll(".barrow").forEach(b=>b.onclick=()=>{
+   el("yr").value=b.dataset.year;el("kind").value="base";el("search").value="";detail();
+   el("kind").scrollIntoView({block:"center",behavior:"smooth"});
+ });
+ detail();
+}
+function company(r){
+ if(!r)return;
+ const bank=r.model==="银行",fin=r.model==="非银",estate=r.sector==="房地产";
+ const p=k=>pct(r[k]), ratio=k=>Number.isFinite(r[k])?r[k].toFixed(2)+" 倍":"—";
+ const num=(k,u="%")=>Number.isFinite(r[k])?r[k].toFixed(2)+u:"—";
+ const diff=k=>Number.isFinite(r[k])?delta(r[k]):"—";
+ const item=(k,v)=>'<div class="item"><span>'+safe(k)+'</span><b>'+safe(v||"—")+'</b></div>';
+ const card=(bit,k,items)=>{
+    const state=!(current.mask&bit)?"未启用":!(r.known&bit)?"缺资料":r.flags&bit?"触发":"未触发";
+    const css=state==="触发"?"minus":"";
+    const causes=(r.why||"").split("、").filter(s=>s[0]===letters[Math.log2(bit)]).map(s=>s.slice(2)).join("、");
+    return '<article><h3 class="'+css+'">'+safe(k)+'　'+state+'</h3>'+items.map(i=>item(...i)).join("")+
+      (causes?'<p class="note">'+safe(causes)+'</p>':"")+'</article>';
+ };
+ const asset=bank?[["不良贷款率",num("npl")],["不良率同比",num("npl_change"," 点")],["拨备覆盖率",num("cover")],["覆盖率同比",num("cover_change"," 点")],["监管期末",r.bank_end],["报告披露",r.released]]:
+ fin?[["减值负担",p("loss_burden")],["同比变化",diff("burden_change")],["资产增速减收入增速",diff("asset_gap")],["收入增长",p("sales_growth")]]:
+ [["应收占比变化",diff("ar_change")],["存货占比变化",diff("inv_change")],["经营现金流率",p("cash_margin")],["现金流率变化",diff("cash_change")],["其他应收 / 归母权益",p("other_ratio")],["商誉 / 归母权益",p("goodwill_ratio")],["减值负担",p("loss_burden")],["减值负担变化",diff("burden_change")],["减值同比窗口末",r.impairment_end]];
+ const debt=bank?[["资本充足率",num("capital")],["资本充足率变化",num("capital_change"," 点")],["存款 / 资产",p("deposits_assets")],["存款占比变化",diff("deposit_change")],["净贷款 / 存款",ratio("loan_deposit")],["净贷款占存款变化",diff("funding_change")]]:
+ fin?[["资产负债率",p("liability_ratio")],["杠杆变化",diff("liability_change")]]:
+ [["货币资金 / 短债",ratio("funds_to_short")],["短债缺口 / 归母权益",p("short_gap")],["估算净债务 / 归母权益",p("net_debt")],["剔预收负债率",p("adj_liability")],["利息保障代理",ratio("interest_cover")],["利息窗口末",r.interest_end]];
+ const route=routes[r.sector];
+ const signal=[["近三期 "+route[0],num("demand")],["相对前三期",num("demand_change"," 点")],["近三期 "+route[1],num("supply")],["相对前三期",num("supply_change"," 点")],["近三期 "+route[2],num("price")],["相对前三期",num("price_change"," 点")],["同行样本",r.peer_count+" 家"],["同行资产与收入增速差",diff("peer_asset_gap")],["最近发布日期",r.macro_asof]];
+ el("companyTitle").textContent=(r.prior_label||r.code)+"　"+r.signal;
+ el("inside").innerHTML='<p class="note">'+safe(r.code+"　"+r.sector+"　信号时 PB "+r.pb.toFixed(2)+" 倍，安全边际 "+p("margin")+"。报告期 "+r.report+"，最晚资料日 "+r.asof+"。")+'</p>'+
+ '<div class="tiles">'+card(1,"A　资产质量",asset)+card(2,"E　盈利中枢",[["历史常态回报",p("normal")],["近期扣非回报",p("recent")],["扣非利润同比",p("core_growth")],["扣非利润率",p("core_margin")],["扣非利润率变化",diff("margin_change")]])+card(4,"D　债务风险",debt)+card(8,"I　行业供需",signal)+'</div>'+
+ '<p class="note">缺少可靠数据时显示横线。行业为宏观代理，前三项分别采用 '+safe([r.demand_month,r.supply_month,r.price_month].join("、"))+' 及之前两次发布。百分点变化均以未舍入数计算。</p>'+
+ '<div class="banner">买入 '+safe(r.entry)+'　到期 '+safe(r.exit)+'　累计含息 '+pct(r.terminal-1)+'　'+(r.event?"符合当前重亏条件":"未触及当前重亏条件")+'</div>';
+ el("company").showModal();el("company").scrollTop=0;
+}
+function detail(){
+ const needle=el("search").value.trim().toUpperCase(),yr=el("yr").value,k=el("kind").value;
+ const group=current.years.filter(x=>yr==="all"||x.year===+yr);
+ document.querySelectorAll(".barrow").forEach(b=>b.classList.toggle("active",b.dataset.year===yr));
+ const items=group.flatMap(g=>{
+    const tests={severe:g.entries.base.filter(r=>r.event),miss:g.entries.keep.filter(r=>r.event),
+     gone:g.removed.filter(r=>r.terminal>1),reject:g.removed,...g.entries};
+    return tests[k];
+ }).filter(r=>[r.code,r.prior_label,r.sector].join(" ").toUpperCase().includes(needle)).sort((x,y)=>x.terminal-y.terminal||x.year-y.year);
+ el("count").textContent=items.length+" 笔　·　"+new Set(items.map(r=>r.code)).size+" 家公司";
+ el("records").innerHTML=items.length?table(["买入日","历史简称","行业","边际","入场前警报","原策略处理","累计含息","最深回撤","重亏","期后回本","资料最晚日","触发明细"],items.map((r,i)=>{
+   let chips='<span class="chips">'+letters.split("").map((l,i)=>{
+       let m=1<<i,disabled=!(current.mask&m);
+       return '<span class="'+(disabled?"off":(r.flags&m)?"on":"")+'">'+(r.known&m?l:"?")+'</span>';
+   }).join("")+'</span>';
+   const reason=(r.why||"").split("、").filter(s=>s&&current.mask&(1<<letters.indexOf(s[0]))).map(s=>s.slice(2)).join("、");
+   return line([safe(r.entry),'<button class="mini" data-key="'+i+'">'+safe(r.prior_label||r.code)+'</button><small>'+safe(r.code)+'</small>',safe(r.sector),pct(r.margin,1),chips,
+    !r.base?"未达边际":r.pass?"保留":"剔除",'<span class="'+(r.terminal<1?"minus":"plus")+'">'+pct(r.terminal-1)+'</span>',pct(r.drawdown,1),
+    r.event?'<b class="minus">是</b>':"否",safe(r.terminal<1?(r.recovery||"未见"):"—"),safe(r.asof),safe(reason||"—")]);
+ })):'<div class="none">这一组没有匹配的持仓。可以选择原始候选或更换年份。</div>';
+ const titles=[...el("records").querySelectorAll("th")].map(x=>x.textContent);
+ for(const cell of el("records").querySelectorAll("td"))cell.dataset.label=titles[cell.cellIndex];
+ for(const btn of el("records").querySelectorAll("button[data-key]"))btn.onclick=()=>company(items[Number(btn.dataset.key)]);
+}
+if(rows.length){
+ document.querySelectorAll(".filters select,.checks input").forEach(x=>x.addEventListener("change",update));
+ for(let id of ["yr","kind","search"])el(id).addEventListener("input",detail);
+ el("reset").onclick=()=>{
+    document.querySelectorAll("select").forEach(x=>x.selectedIndex=0);
+    checks.forEach(x=>x.checked=true);el("search").value="";update();
+ };
+ update();
+}
+</script></body></html>
